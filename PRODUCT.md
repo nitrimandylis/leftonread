@@ -1,0 +1,75 @@
+# leftonread
+
+A CLI that turns your Instagram data export into things you actually open: a
+best-of archive of the reels you traded, a Wrapped for each chat, and a printed
+keepsake of one conversation. Everything runs locally. Your DMs never leave your
+machine and never enter this repo.
+
+Published as `@nitrimandylis/leftonread` on npm, following the `shipping-clis`
+conventions (TypeScript, Node APIs only, built with Bun, OIDC release, `--json`
+on every command, man page, agent skill).
+
+## Locked decisions (grilled 2026-12-02)
+
+### Shape
+- One tool, one ingest, several outputs.
+- npm CLI, `engines: node >=24`, zero runtime deps.
+- Storage: `node:sqlite` (no warning from Node 24). Check at scaffold time that
+  `bun test` resolves `node:sqlite`; if not, tests run with `node --test`.
+- Input: one or more export zips (Meta splits large exports) or an extracted
+  folder. Zips are read by shelling out to `unzip` (`tar -xf` on Windows),
+  extracting only `*/messages/inbox/*/message_*.json` (and saved posts).
+- Ingest fixes Meta's mojibake (UTF-8 stored as latin-1 escapes) once, for all
+  modes.
+- Output: one static HTML file per mode, data inlined, opened in the browser.
+  The terminal prints a summary and the path.
+- Tests use a synthetic fixture export, never real data.
+
+### `reels`
+- **Best-of archive:** every shared reel ranked by how it landed: reactions
+  (emoji type matters), laugh replies from the other person within 30 min, and
+  how many chats it was forwarded to. Instagram embeds lazy-load on scroll.
+- **Search:** one box filtering by caption, creator, chat, person, month.
+- **Taste map:** creators per person, overlap between you and each friend, who
+  introduced whom to a creator first.
+- **Backlog:** shared reels and saved posts sorted into recipes, places,
+  experiences, etc. Rules first (emoji and EN/GR keywords), then an LLM on what
+  rules cannot place, only if the user brings an API key. Results cached.
+  Saved posts have no caption in the export, so captions are fetched with
+  `yt-dlp` (throttled, cached; missing `yt-dlp` fails with one sentence).
+- Ceiling: one HTML file holds ~100k reels; past that, paginate or serve.
+
+### `wrapped`
+- Per-chat Wrapped first (who texts first, reply lag each way, peak hour,
+  longest streak, words only the two of you use, reel balance, reactions),
+  plus an account overview linking to each chat.
+- 9:16 story slides with a Save PNG button drawn with the browser's `<canvas>`.
+- Cards show first names only; `--anon` replaces them with "them".
+
+### `keepsake`
+- Detects candidates in one chat: firsts, top-reacted moments, inside-joke
+  bursts, a photo per month from the DM photos.
+- Opens in edit mode: keep/drop each candidate, reorder chapters, add captions.
+  Picks live in localStorage (export picks.json later if needed).
+- Output is an A5 booklet via print CSS and the browser's Save PDF.
+
+## Roadmap
+- **0.1.0:** `ingest`, `wrapped`, `reels` best-of + search.
+- **0.2.0:** `keepsake`.
+- **0.3.0:** `reels` taste map + backlog (rules, LLM, `yt-dlp`).
+
+## Rejected
+- A "places" miner as the headline feature: in the author's export only 119 of
+  9,946 shared reels look like venues, and 0 of them got a "let's go" reply.
+  Shared reels are mostly memes. Places survive as a backlog category.
+- Browser-only app: cannot fetch reels or saved-post captions.
+- Running Whisper/`reel` on every reel: ~10k fetches, rate limits.
+- "Left on read" queue of unreacted reels: no reaction on a meme usually means
+  watched, not missed.
+
+## Data notes (author's export, 2025-11-21 to 2026-11-21)
+123 chats (32 groups), 266k messages, 9,946 shared reels (9,340 with caption
+and creator in the export), 6,928 other links, 3.3k photos, 2k voice notes,
+51,750 messages with reactions. Message keys: `sender_name`, `timestamp_ms`,
+`content`, `reactions`, `share{link, share_text, original_content_owner}`,
+`photos`, `videos`, `audio_files`, `call_duration`.
