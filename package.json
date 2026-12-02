@@ -1,0 +1,49 @@
+{
+  "name": "@nitrimandylis/leftonread",
+  "version": "0.1.0",
+  "description": "Turn your Instagram data export into a per-chat Wrapped and a ranked archive of every reel you traded. Runs locally.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "lor": "dist/lor.js"
+  },
+  "files": [
+    "dist",
+    "man",
+    "README.md",
+    "LICENSE"
+  ],
+  "man": [
+    "man/lor.1"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "keywords": [
+    "instagram",
+    "export",
+    "wrapped",
+    "reels",
+    "dm",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nitrimandylis/leftonread.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "bun build leftonread.ts --target=node --format=esm --outfile dist/lor.js",
+    "prepack": "bun run build",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "compile": "bun build --compile leftonread.ts --outfile ~/.bun/bin/lor && mkdir -p $(brew --prefix)/share/man/man1 && cp man/lor.1 $(brew --prefix)/share/man/man1/ && ([ -d ~/.claude/skills ] && cp -R leftonread-cli ~/.claude/skills/ || true)"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.14",
+    "@types/node": "^24",
+    "typescript": "^5"
+  }
+}

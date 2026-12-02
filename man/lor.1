@@ -1,0 +1,90 @@
+.TH LOR 1 "2026-12-02" "leftonread 0.1.0" "User Commands"
+.SH NAME
+lor \- turn an Instagram data export into a Wrapped and a reel archive
+.SH SYNOPSIS
+.B lor
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+.B lor
+reads the JSON Instagram export into a local SQLite database, then writes
+self-contained HTML pages and opens them in the browser.
+Nothing leaves the machine, except that the reels page loads Instagram's
+embed script to show each reel.
+.SH COMMANDS
+.TP
+.B ingest \fIzip|folder\fR...
+Read one or more export zips (all parts of a split export) or extracted folders.
+Messages already stored are skipped, so running it again is safe.
+Zips are read with
+.BR unzip (1).
+.TP
+.B chats
+List every chat with its message count, largest first.
+.TP
+.B wrapped
+Write a per-chat Wrapped: who texts first, reply time each way, peak hour,
+longest streak, words only the two of you use, reel balance, reactions.
+Each slide is a 9:16 image with a Save PNG button.
+One-to-one chats only; groups appear in the overview without slides.
+.TP
+.B reels
+Write every shared reel ranked by reactions (laughing emoji weigh more),
+laugh replies within 30 minutes, and how many chats it was sent to, with a
+search box over caption, creator, chat, person and month.
+.SH OPTIONS
+.TP
+.BI \-\-db " path"
+Database file. Default
+.IR ~/.config/leftonread/data.db .
+.TP
+.BI \-\-out " path"
+Where wrapped or reels writes its HTML. Default
+.I ~/.config/leftonread/wrapped.html
+or
+.IR reels.html .
+.TP
+.BI \-\-chat " name"
+wrapped: open on the chat whose first name contains
+.IR name .
+.TP
+.B \-\-no\-open
+Write the HTML without opening the browser.
+.TP
+.B \-\-anon
+wrapped and reels: replace other people's names with "them"
+and chat titles with numbers.
+.TP
+.B \-\-json
+Print one JSON value on stdout instead of the summary.
+Does not open the browser.
+.TP
+.BR \-h ", " \-\-help
+Show help.
+.TP
+.BR \-v ", " \-\-version
+Show the version.
+.SH JSON OUTPUT
+.TP
+.B ingest
+{db, files, chats, messages, added, reels, owner}
+.TP
+.B chats
+[{id, title, isGroup, total}]
+.TP
+.B wrapped
+{path, overview, chats} or, with \-\-chat, {path, chat}.
+A chat is {id, them, since, until, total, sent, starts, replyMinutes, peakHour,
+hours, streak, words, reels, reactions}; replyMinutes values are null when there
+were no replies.
+.TP
+.B reels
+{path, total, top}, where top holds the 20 best
+{code, caption, creator, ts, month, from, chats, senders,
+reactions, laughs, score}.
+.SH EXIT STATUS
+0 on success, 1 on a runtime error, 2 on a usage error.
+.SH FILES
+.TP
+.I ~/.config/leftonread/
+Database and generated pages.

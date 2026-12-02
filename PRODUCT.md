@@ -73,3 +73,11 @@ and creator in the export), 6,928 other links, 3.3k photos, 2k voice notes,
 51,750 messages with reactions. Message keys: `sender_name`, `timestamp_ms`,
 `content`, `reactions`, `share{link, share_text, original_content_owner}`,
 `photos`, `videos`, `audio_files`, `call_duration`.
+
+## Status (2026-12-02)
+- 0.1.0 built, not yet published: `ingest`, `chats`, `wrapped` (DMs only; groups
+  listed in the overview without slides), `reels` best-of + search. Command is `lor`.
+- On the author's export: ingest 1.4 s, wrapped 0.4 s, reels 0.2 s (8,901 unique
+  reels from 9,946 shares). Reels page is 3.6 MB.
+- Saved posts are not in a Messages-only export; 0.3.0's backlog needs the user
+  to tick Saved too.
