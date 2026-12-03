@@ -465,14 +465,15 @@ function slidesFor(c) {
     slides.push((ctx, t) => {
       divider(ctx, t, "longest streak");
       const end = statement(ctx, t, c.streak.days + " days", "in a row, " + dayName(c.streak.from) + " to " + dayName(c.streak.to) + ". Not one day without a message.", 700);
-      // One pill per day of the streak, a week to a row.
-      const shown = Math.min(c.streak.days, 140);
-      const cell = MAX / 7, rows = Math.ceil(shown / 7);
-      const pillH = Math.min(56, (1680 - end - 40) / rows - 10);
-      for (let d = 0; d < shown; d++) {
-        ctx.fillStyle = d === shown - 1 ? t.you : t.them;
+      // One pill per day of the streak, a week to a row. Pills shrink so a year still fits.
+      const days = c.streak.days;
+      const cell = MAX / 7, rows = Math.ceil(days / 7);
+      const step = Math.min(66, (1680 - end - 40) / rows);
+      const pillH = Math.max(3, step * 0.8);
+      for (let d = 0; d < days; d++) {
+        ctx.fillStyle = d === days - 1 ? t.you : t.them;
         ctx.beginPath();
-        ctx.roundRect(X + (d % 7) * cell + 5, end + 40 + Math.floor(d / 7) * (pillH + 10), cell - 10, pillH, pillH / 2);
+        ctx.roundRect(X + (d % 7) * cell + 5, end + 40 + Math.floor(d / 7) * step, cell - 10, pillH, pillH / 2);
         ctx.fill();
       }
     });

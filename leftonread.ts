@@ -208,7 +208,7 @@ export function main(argv: string[]): void {
       const counts = keepsake.chapters.map((c) => ({ chapter: c.title, moments: c.moments.length }));
       if (json) console.log(JSON.stringify({ path, title: keepsake.title, chapters: counts }));
       else {
-        console.log(`${keepsake.title}: ${counts.map((c) => `${c.moments} ${c.chapter.toLowerCase()}`).join(", ")}.`);
+        console.log(`${keepsake.title}: ${counts.map((c) => `${c.chapter} ${c.moments}`).join(", ")}.`);
         console.log("Keep or drop moments, add captions, then Save PDF.");
       }
       writePage(path, keepsakeHtml(keepsake), json, noOpen);
