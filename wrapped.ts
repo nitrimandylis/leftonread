@@ -343,6 +343,9 @@ function badge(ctx, t, x, y, emoji) {
   ctx.beginPath();
   ctx.roundRect(x, y, 116, 88, 44);
   ctx.fill();
+  // A plain symbol like "❤" draws as a text glyph; ask for the colour emoji, and ink it in case.
+  if (emoji.length === 1 && emoji.charCodeAt(0) >= 0x2600 && emoji.charCodeAt(0) <= 0x27bf) emoji += "\ufe0f";
+  ctx.fillStyle = t.ink;
   font(ctx, "400", 56);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
