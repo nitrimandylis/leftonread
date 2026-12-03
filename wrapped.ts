@@ -431,8 +431,10 @@ function plot(ctx, t, c, top, bottom, level, litWidth) {
   ctx.textAlign = "left";
 
   // Faint marks first, so the full ones sit on top.
+  // A chat with 100k messages would bury the full marks, so the faint ones get fainter as they multiply.
+  const faint = Math.max(0.07, Math.min(0.25, 0.25 * 15000 / marks.length));
   for (const pass of [1, 2]) {
-    ctx.globalAlpha = pass === 1 ? 0.25 : 1;
+    ctx.globalAlpha = pass === 1 ? faint : 1;
     const width = pass === 1 ? 3 : litWidth;
     for (const m of marks) {
       if (level(m) !== pass) continue;
