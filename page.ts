@@ -4,6 +4,39 @@ export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name;
 }
 
+// Lazy Instagram embeds: give a div data-link="<post url>" and observe it with embedObserver.
+export const EMBED_SCRIPT = String.raw`
+let embedScript = null;
+function processEmbeds() {
+  if (window.instgrm) window.instgrm.Embeds.process();
+  else if (!embedScript) {
+    embedScript = document.createElement("script");
+    embedScript.src = "https://www.instagram.com/embed.js";
+    embedScript.async = true;
+    document.body.append(embedScript);
+  }
+}
+
+// Instagram's iframes are heavy, so each embed loads only when its card scrolls into view.
+const embedObserver = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    embedObserver.unobserve(entry.target);
+    const quote = document.createElement("blockquote");
+    quote.className = "instagram-media";
+    quote.setAttribute("data-instgrm-permalink", entry.target.dataset.link);
+    quote.setAttribute("data-instgrm-version", "14");
+    const link = el("a", "", "View on Instagram");
+    link.href = entry.target.dataset.link;
+    link.target = "_blank";
+    quote.append(link);
+    entry.target.append(quote);
+    processEmbeds();
+  }
+}, { rootMargin: "400px" });
+
+`;
+
 // "</script>" inside a caption would end the data block early, so escape "<".
 function inlineJson(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");

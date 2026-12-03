@@ -3,7 +3,10 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { fixMojibake, ingest, openDb } from "./ingest.ts";
+import { fixMojibake, ingest, openDb, parseSaved } from "./ingest.ts";
+import { ruleCategory } from "./backlog.ts";
+import { introductions } from "./taste.ts";
+import { buildKeepsake } from "./keepsake.ts";
 import { buildWrapped, longestStreak } from "./wrapped.ts";
 import { buildReels, isLaugh } from "./reels.ts";
 
@@ -104,5 +107,44 @@ test("ingest, wrapped and reels on a synthetic export", () => {
   expect(reels[0].chats).toEqual(["Maria", "Nikos"]);
   expect(reels[0].from).toBe("You");
   expect(reels[0].score).toBe(3 + 2 + 1.5);
+  db.close();
+});
+
+test("backlog rules place real posts and leave jokes alone", () => {
+  expect(ruleCategory("Chocolate chip cookies 🍪 Ingredients: 2 cups flour")).toBe("recipe");
+  expect(ruleCategory("Η καλύτερη ταβέρνα στην Πλάκα 📍 Αθήνα")).toBe("place");
+  expect(ruleCategory("Κλειστός ο σταθμός Σύνταγμα")).toBe(null); // not a recipe
+  expect(ruleCategory("me at the gym 😂 #gym #recipe")).toBe(null);
+  expect(ruleCategory("a cat")).toBe(null);
+});
+
+test("saved posts parse from Meta's nested format", () => {
+  const json = { saved_saved_media: [{ title: "chef.anna", string_map_data: { "Saved on": { href: "https://www.instagram.com/p/XYZ123/", timestamp: 1700000000 } } }] };
+  expect(parseSaved(json)).toEqual([{ code: "XYZ123", link: "https://www.instagram.com/p/XYZ123/", creator: "chef.anna", ts: 1700000000000 }]);
+});
+
+test("introductions credit whoever sent a creator first, if it took", () => {
+  const members = new Map([["dm", ["Me", "Maria"]]]);
+  const shares = [
+    { chat: "dm", sender: "Maria", ts: 1, creator: "cats" },
+    { chat: "dm", sender: "Me", ts: 2, creator: "cats" }, // Maria got me into cats
+    { chat: "dm", sender: "Me", ts: 3, creator: "dogs" }, // Maria never sends dogs back
+  ];
+  const intro = introductions(shares, members);
+  expect(intro.get("Me")!.get("cats")).toBe("Maria");
+  expect(intro.get("Maria")?.has("dogs")).toBe(false);
+});
+
+test("keepsake finds firsts, landed moments and inside jokes", () => {
+  const root = fixture();
+  const dbPath = join(root, "data.db");
+  ingest([root], dbPath);
+  const db = openDb(dbPath);
+  const keepsake = buildKeepsake(db, "maria_1", false, join(root, "media"));
+  const chapter = (id: string) => keepsake.chapters.find((c) => c.id === id)!;
+  expect(keepsake.title).toBe("You & Maria");
+  expect(chapter("firsts").moments.map((m) => m.title)).toEqual(["The very first message", "The first reel"]);
+  expect(chapter("moments").moments[0].lines[0].text).toBe("sent a reel: cat falls off table 😂"); // 😂 reaction + HAHAHAHA
+  expect(chapter("jokes").moments[0].title).toBe("“blorp” is born");
   db.close();
 });

@@ -1,7 +1,7 @@
 // Reels best-of: every shared reel, ranked by how it landed, with search.
 import type { DatabaseSync } from "node:sqlite";
 import { getOwner } from "./ingest.ts";
-import { firstName, page } from "./page.ts";
+import { EMBED_SCRIPT, firstName, page } from "./page.ts";
 
 const LAUGH_WINDOW = 30 * 60 * 1000;
 const LAUGH_RE = /(ha){2,}|(ah){2,}|(χα){2,}|(xa){2,}|(χε){2,}|(xe){2,}|(ja){2,}|\blo+l\b|\blmf?ao|\bxd+\b|😂|🤣|💀|😭/i;
@@ -128,7 +128,7 @@ const CSS = `
 #more { height: 1px; }
 `;
 
-const SCRIPT = String.raw`
+const SCRIPT = EMBED_SCRIPT + String.raw`
 const PAGE = 30;
 const input = document.getElementById("q");
 const counter = document.getElementById("count");
@@ -140,35 +140,6 @@ DATA.reels.forEach((r, i) => {
   r.rank = i + 1;
   r.haystack = [r.caption, r.creator, r.chats.join(" "), r.senders.join(" "), r.month].join(" ").toLowerCase();
 });
-
-let embedScript = null;
-function processEmbeds() {
-  if (window.instgrm) window.instgrm.Embeds.process();
-  else if (!embedScript) {
-    embedScript = document.createElement("script");
-    embedScript.src = "https://www.instagram.com/embed.js";
-    embedScript.async = true;
-    document.body.append(embedScript);
-  }
-}
-
-// Instagram's iframes are heavy, so each embed loads only when its card scrolls into view.
-const embedObserver = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue;
-    embedObserver.unobserve(entry.target);
-    const quote = document.createElement("blockquote");
-    quote.className = "instagram-media";
-    quote.setAttribute("data-instgrm-permalink", "https://www.instagram.com/reel/" + entry.target.dataset.code + "/");
-    quote.setAttribute("data-instgrm-version", "14");
-    const link = el("a", "", "View on Instagram");
-    link.href = quote.getAttribute("data-instgrm-permalink");
-    link.target = "_blank";
-    quote.append(link);
-    entry.target.append(quote);
-    processEmbeds();
-  }
-}, { rootMargin: "400px" });
 
 function card(r) {
   const node = el("article", "card");
@@ -183,7 +154,7 @@ function card(r) {
   if (r.laughs) bits.push(r.laughs + (r.laughs === 1 ? " laugh" : " laughs"));
   node.append(el("div", "meta muted", bits.join(" · ")));
   const embed = el("div", "embed");
-  embed.dataset.code = r.code;
+  embed.dataset.link = "https://www.instagram.com/reel/" + r.code + "/";
   node.append(embed);
   embedObserver.observe(embed);
   return node;

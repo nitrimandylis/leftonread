@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 
 export const DATA_DIR = join(homedir(), ".config", "leftonread");
@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS reactions (
 );
 CREATE INDEX IF NOT EXISTS reactions_message ON reactions (message_id);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS saved (code TEXT PRIMARY KEY, link TEXT NOT NULL, creator TEXT, ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS captions (code TEXT PRIMARY KEY, caption TEXT NOT NULL, ok INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS categories (code TEXT PRIMARY KEY, category TEXT NOT NULL);
 `;
 
 export function openDb(path: string): DatabaseSync {
@@ -55,6 +58,7 @@ export function fixMojibake(s: string): string {
 }
 
 const REEL_RE = /instagram\.com\/reels?\/([A-Za-z0-9_-]+)/;
+const POST_RE = /instagram\.com\/(?:p|reels?|tv)\/([A-Za-z0-9_-]+)/;
 const SYSTEM_RE =
   /^(Reacted .+ to your message|Liked a message|.+ sent an attachment\.|.+ (changed|named) the group|.+ added .+ to the group|.+ left the group|.+ (started|ended) (a )?(video|audio) chat|.+ missed (a|an) (video|audio) (call|chat))/;
 
@@ -68,7 +72,7 @@ type RawMessage = {
   timestamp_ms?: number;
   content?: string;
   share?: { link?: string; share_text?: string; original_content_owner?: string };
-  photos?: unknown[];
+  photos?: { uri?: string }[];
   videos?: unknown[];
   audio_files?: unknown[];
   call_duration?: number;
@@ -107,18 +111,59 @@ function findMessageFiles(root: string): string[] {
   return found.sort();
 }
 
-function extractZip(zip: string, into: string): void {
-  const pattern = "*/messages/inbox/*/message_*.json";
+const MESSAGES_GLOB = "*/messages/inbox/*/message_*.json";
+const SAVED_GLOB = "*/saved/saved_posts.json";
+
+// Extracts the given paths or globs from a zip. Returns false when none of them were in it.
+export function extractZip(zip: string, into: string, patterns: string[]): boolean {
   const isWindows = process.platform === "win32";
   const result = isWindows
-    ? spawnSync("tar", ["-xf", zip, "-C", into, pattern], { encoding: "utf8" })
-    : spawnSync("unzip", ["-qo", zip, pattern, "-d", into], { encoding: "utf8" });
+    ? spawnSync("tar", ["-xf", zip, "-C", into, ...patterns], { encoding: "utf8" })
+    : spawnSync("unzip", ["-qo", zip, ...patterns, "-d", into], { encoding: "utf8" });
   if (result.error) {
     throw new Error(`${isWindows ? "tar" : "unzip"} is needed to read zip files. Install it, or extract the zip and pass the folder.`);
   }
-  // unzip exits 11 when nothing matched the pattern: not a messages export.
-  if (result.status === 11) throw new Error(`${zip} has no messages in it. Request the export with Messages ticked, in JSON format.`);
+  // unzip exits 11 when a pattern matched nothing; tar exits 1.
+  if (result.status === 11 || (isWindows && result.status === 1)) return false;
   if (result.status !== 0) throw new Error(`could not unzip ${zip}: ${result.stderr.trim()}`);
+  return true;
+}
+
+// Saved posts arrive as {title: creator, string_map_data: {"Saved on": {href, timestamp}}}.
+// Meta reshuffles this file often, so walk it and take every post link with a timestamp.
+export function parseSaved(json: unknown): { code: string; link: string; creator: string | null; ts: number }[] {
+  const found: { code: string; link: string; creator: string | null; ts: number }[] = [];
+  function walk(node: unknown, creator: string | null): void {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, creator);
+      return;
+    }
+    if (node === null || typeof node !== "object") return;
+    const obj = node as Record<string, unknown>;
+    const owner = typeof obj.title === "string" && obj.title !== "" ? obj.title : creator;
+    if (typeof obj.href === "string" && typeof obj.timestamp === "number") {
+      const match = POST_RE.exec(obj.href);
+      // Saved timestamps are in seconds, message timestamps in milliseconds.
+      if (match) found.push({ code: match[1], link: obj.href, creator: owner, ts: obj.timestamp * 1000 });
+    }
+    for (const key in obj) walk(obj[key], owner);
+  }
+  walk(json, null);
+  return found;
+}
+
+function findSavedFiles(root: string): string[] {
+  const found: string[] = [];
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (entry.isFile() && entry.name === "saved_posts.json" && basename(dir) === "saved") found.push(full);
+    }
+  }
+  return found;
 }
 
 export type IngestSummary = {
@@ -128,6 +173,7 @@ export type IngestSummary = {
   messages: number;
   added: number;
   reels: number;
+  saved: number;
   owner: string | null;
 };
 
@@ -136,6 +182,7 @@ export function ingest(inputs: string[], dbPath: string): IngestSummary {
   const db = openDb(dbPath);
   try {
     const files: string[] = [];
+    const savedFiles: string[] = [];
     for (const input of inputs) {
       let stat;
       try {
@@ -143,16 +190,19 @@ export function ingest(inputs: string[], dbPath: string): IngestSummary {
       } catch {
         throw new Error(`no such file or folder: ${input}`);
       }
-      if (stat.isDirectory()) {
-        files.push(...findMessageFiles(input));
-      } else {
-        const into = join(temp, String(files.length) + "-" + basename(input));
-        mkdirSync(into);
-        extractZip(input, into);
-        files.push(...findMessageFiles(into));
+      let root = input;
+      if (!stat.isDirectory()) {
+        root = join(temp, String(files.length) + "-" + basename(input));
+        mkdirSync(root);
+        extractZip(input, root, [MESSAGES_GLOB]);
+        extractZip(input, root, [SAVED_GLOB]);
       }
+      files.push(...findMessageFiles(root));
+      savedFiles.push(...findSavedFiles(root));
     }
-    if (files.length === 0) throw new Error("found no messages/inbox/*/message_N.json files in the input.");
+    if (files.length === 0) {
+      throw new Error("found no messages/inbox/*/message_N.json files. Request the export with Messages ticked, in JSON format.");
+    }
 
     const insertChat = db.prepare(
       "INSERT INTO chats (id, title, is_group, participants) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET title = excluded.title, is_group = excluded.is_group, participants = excluded.participants",
@@ -173,7 +223,8 @@ export function ingest(inputs: string[], dbPath: string): IngestSummary {
 
       for (const m of (thread.messages ?? []) as RawMessage[]) {
         if (!m.sender_name || !m.timestamp_ms) continue;
-        const link = m.share?.link ?? null;
+        // Photos keep the path of their first file inside the export, for keepsake.
+        const link = m.share?.link ?? m.photos?.[0]?.uri ?? null;
         const result = insertMessage.run(
           chatId,
           m.sender_name,
@@ -183,7 +234,7 @@ export function ingest(inputs: string[], dbPath: string): IngestSummary {
           link,
           m.share?.share_text ?? null,
           m.share?.original_content_owner ?? null,
-          link ? reelCode(link) : null,
+          m.share?.link ? reelCode(m.share.link) : null,
         );
         // A message already stored (from an earlier ingest or another zip part) keeps its reactions.
         if (result.changes === 0) continue;
@@ -193,6 +244,15 @@ export function ingest(inputs: string[], dbPath: string): IngestSummary {
         }
       }
     }
+    const insertSaved = db.prepare("INSERT OR IGNORE INTO saved (code, link, creator, ts) VALUES (?, ?, ?, ?)");
+    for (const file of savedFiles) {
+      const json = JSON.parse(readFileSync(file, "utf8"), (_key, value) => (typeof value === "string" ? fixMojibake(value) : value));
+      for (const post of parseSaved(json)) insertSaved.run(post.code, post.link, post.creator, post.ts);
+    }
+    // Keepsake pulls DM photos straight from the export later, so remember where it was.
+    const sources = new Set(getSources(db));
+    for (const input of inputs) sources.add(resolve(input));
+    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('sources', ?)").run(JSON.stringify([...sources]));
     db.exec("COMMIT");
 
     const owner = detectOwner(db);
@@ -206,6 +266,7 @@ export function ingest(inputs: string[], dbPath: string): IngestSummary {
       messages: count("SELECT COUNT(*) AS n FROM messages"),
       added,
       reels: count("SELECT COUNT(*) AS n FROM messages WHERE kind = 'reel'"),
+      saved: count("SELECT COUNT(*) AS n FROM saved"),
       owner,
     };
   } catch (error) {
@@ -246,4 +307,9 @@ export function getOwner(db: DatabaseSync): string {
   const row = db.prepare("SELECT value FROM meta WHERE key = 'owner'").get() as { value: string } | undefined;
   if (!row) throw new Error("could not tell whose export this is. Run ingest again.");
   return row.value;
+}
+
+export function getSources(db: DatabaseSync): string[] {
+  const row = db.prepare("SELECT value FROM meta WHERE key = 'sources'").get() as { value: string } | undefined;
+  return row ? JSON.parse(row.value) : [];
 }
