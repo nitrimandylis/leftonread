@@ -95,8 +95,8 @@ and creator in the export), 6,928 other links, 3.3k photos, 2k voice notes,
   cached in `categories`. No API key, no SDK, zero runtime deps.
 - Taste overlap = share of a friend's creators you also send. Introductions only
   count if the person later sent that creator themselves.
-- Look (2026-12-03): Wrapped slides are an actogram of the chat (days down, 24
-  hours across, one mark per message, two inks), each slide lighting a different
-  subset of the same marks; ground from the peak hour, five hour themes. The
-  overview draws every chat as a daily strip on one shared time axis. All pages:
-  two inks on a plain ground, rules instead of cards, data in mono.
+- Look (2026-12-03): Wrapped slides are posters (one huge number, one sentence,
+  one plain shape, flat colour fields, split slides for you-vs-them). Nothing on
+  a slide under 52px. Pages: paper and ink with one loud colour, Futura headings,
+  Georgia text, rules instead of cards, no type under 15px. An actogram version
+  (one tiny mark per message, mono labels) was tried and dropped as unreadable.

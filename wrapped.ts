@@ -174,53 +174,6 @@ export function wordsOnlyHere(textByChat: Map<string, string[]>): Map<string, { 
   return result;
 }
 
-// What the slides draw from: one packed number per message, and for each of the chat's
-// own words the days it was said on.
-export type Plot = { marks: number[]; wordDays: number[][] };
-
-function midnight(ts: number): number {
-  const d = new Date(ts);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-// Days since the export's first day. Rounded, because a day with a clock change is 23 or 25 hours.
-function dayIndex(ts: number, epoch: number): number {
-  return Math.round((midnight(ts) - epoch) / (24 * HOUR));
-}
-
-// Packs each message into one number: (day * 1440 + minute of the day) * 8 + flags.
-// Flags add up: 1 = you sent it, 2 = it started a conversation, 4 = it is a reel.
-// ponytail: every message is inlined in the page, fine to ~500k messages, bin by minute past that.
-export function packMarks(spoken: Msg[], owner: string, epoch: number): number[] {
-  const marks: number[] = [];
-  for (let i = 0; i < spoken.length; i++) {
-    const m = spoken[i];
-    const previous = spoken[i - 1];
-    const date = new Date(m.ts);
-    const minute = date.getHours() * 60 + date.getMinutes();
-    let flags = 0;
-    if (m.sender === owner) flags += 1;
-    if (!previous || m.ts - previous.ts >= CONVERSATION_GAP) flags += 2;
-    if (m.kind === "reel") flags += 4;
-    marks.push((dayIndex(m.ts, epoch) * 1440 + minute) * 8 + flags);
-  }
-  return marks;
-}
-
-// For each word, the day of every message that used it.
-function wordDays(messages: Msg[], words: { word: string }[], epoch: number): number[][] {
-  const days = new Map<string, number[]>();
-  for (const w of words) days.set(w.word, []);
-  for (const m of messages) {
-    if (m.kind !== "text") continue;
-    for (const token of tokenize(m.content)) {
-      const list = days.get(token);
-      if (list) list.push(dayIndex(m.ts, epoch));
-    }
-  }
-  return words.map((w) => days.get(w.word)!);
-}
-
 export type Overview = {
   messages: number;
   chats: number;
@@ -229,10 +182,7 @@ export type Overview = {
   list: { id: string; title: string; isGroup: boolean; total: number; mine: number }[];
 };
 
-export function buildWrapped(
-  db: DatabaseSync,
-  anon: boolean,
-): { overview: Overview; chats: ChatStats[]; plots: Record<string, Plot>; epoch: number } {
+export function buildWrapped(db: DatabaseSync, anon: boolean): { overview: Overview; chats: ChatStats[] } {
   const owner = getOwner(db);
   const chats = db.prepare("SELECT id, title, is_group, participants FROM chats").all() as {
     id: string;
@@ -264,10 +214,6 @@ export function buildWrapped(
 
   const overview: Overview = { messages: 0, chats: chats.length, reelsSent: 0, reelsReceived: 0, list: [] };
   const stats: ChatStats[] = [];
-  const plots: Record<string, Plot> = {};
-  let earliest = Infinity;
-  for (const m of messages) earliest = Math.min(earliest, m.ts);
-  const epoch = messages.length ? midnight(earliest) : 0;
   let anonNumber = 0;
   for (const chat of chats) {
     const chatMessages = byChat.get(chat.id) ?? [];
@@ -287,8 +233,6 @@ export function buildWrapped(
     if (anon) title = isGroup ? `group ${anonNumber}` : `chat ${anonNumber}`;
     const mine = spoken.filter((m) => m.sender === owner).length;
     overview.list.push({ id: chat.id, title, isGroup, total: spoken.length, mine });
-    const chatWords = isGroup ? [] : (words.get(chat.id) ?? []);
-    plots[chat.id] = { marks: packMarks(spoken, owner, epoch), wordDays: wordDays(chatMessages, chatWords, epoch) };
 
     if (!isGroup) {
       const them = anon ? "them" : firstName(other);
@@ -297,48 +241,41 @@ export function buildWrapped(
   }
   overview.list.sort((a, b) => b.total - a.total);
   stats.sort((a, b) => b.total - a.total);
-  return { overview, chats: stats, plots, epoch };
+  return { overview, chats: stats };
 }
 
 const CSS = `
-.lede { font-size: 20px; max-width: 44em; margin: 14px 0 40px; }
-.axis { display: flex; justify-content: space-between; font: 12px var(--mono); color: var(--muted); border-bottom: 1px solid var(--ink); padding-bottom: 6px; }
+.lede { font-size: 22px; max-width: 34em; margin: 12px 0 40px; }
 .chatlist { list-style: none; padding: 0; margin: 0; }
-.chatlist li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding-top: 14px; border-bottom: 1px solid var(--line); }
-.chatlist .name { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; text-decoration: none; }
-.chatlist a.name:hover { text-decoration: underline; }
-.chatlist .n { font: 13px var(--mono); }
-.chatlist canvas { grid-column: 1 / -1; width: 100%; height: 56px; display: block; }
-.slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px 20px; margin-top: 32px; }
+.chatlist li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px 16px; padding: 18px 0; border-top: 2px solid var(--ink); }
+.chatlist .name { font: 700 30px/1.1 var(--display); text-decoration: none; }
+.chatlist a.name:hover { text-decoration: underline; text-decoration-thickness: 3px; }
+.chatlist .n { font: 700 20px var(--display); }
+.chatlist .bar { grid-column: 1 / -1; height: 22px; display: flex; background: var(--them); }
+.chatlist .bar span { background: var(--ink); }
+.key { display: flex; gap: 24px; margin: 0 0 14px; font-size: 16px; }
+.key i { display: inline-block; width: 16px; height: 16px; margin-right: 8px; vertical-align: -2px; background: var(--ink); }
+.key i.them { background: var(--them); }
+.slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 36px 28px; margin-top: 36px; }
 .slides figure { margin: 0; }
-.slides canvas { width: 100%; height: auto; display: block; outline: 1px solid var(--line); }
-.slides button { margin-top: 8px; }
-.back { font: 13px var(--mono); }
+.slides canvas { width: 100%; height: auto; display: block; }
+.slides button { margin-top: 10px; width: 100%; }
+.back { font: 700 16px var(--display); }
 `;
 
 const SCRIPT = String.raw`
-// Every slide reads the same picture, an actogram of the chat: days run down, the 24 hours
-// run across, and each message is one mark at the day and minute it was sent.
-// The ground is the sky at the hour this chat peaks.
-const SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace';
-const W = 1080, H = 1920, X = 72, MAX = W - 2 * X;
-const LEFT = X + 120, PLOT_W = W - X - LEFT; // the plot starts after the month labels
-const DAY = 24 * 60 * 60 * 1000;
-const THEMES = [
-  { until: 5, ground: "#0c0c0e", you: "#ffffff", them: "#ffb000", ink: "#ffffff" }, // small hours: dark room, street lamp
-  { until: 10, ground: "#cfe3ee", you: "#0b0b0b", them: "#e63312", ink: "#0b0b0b" }, // morning sky
-  { until: 17, ground: "#ffd400", you: "#0b0b0b", them: "#2b2bff", ink: "#0b0b0b" }, // afternoon sun
-  { until: 21, ground: "#d8321e", you: "#0b0b0b", them: "#ffffff", ink: "#ffffff" }, // sunset
-  { until: 24, ground: "#1626c9", you: "#ffffff", them: "#ffd400", ink: "#ffffff" }, // late night: blue hour, lit window
-];
-const themeFor = (hour) => THEMES.find((t) => hour < t.until);
+// Each slide is a poster: one number as big as the slide allows, one sentence, one plain shape.
+// Nothing on a slide is set smaller than 52px, so it still reads at phone size.
+const DISPLAY = 'Futura, "Century Gothic", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif';
+const TEXT = 'Georgia, "Times New Roman", serif';
+const W = 1080, H = 1920, X = 80, MAX = W - 2 * X;
+const INK = "#141414", PAPER = "#f4efe6", PINK = "#ff3d7f", LIME = "#c8f03c", BLUE = "#2a3bff", ORANGE = "#ff7a1a";
 const root = document.getElementById("root");
 
 const fmt = (n) => n.toLocaleString("en-US");
 const monthName = (key) => key ? new Date(key + "T12:00").toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "";
+const monthLetter = (key) => new Date(key + "-15T12:00").toLocaleDateString("en-US", { month: "short" }).charAt(0);
 const dayName = (key) => key ? new Date(key + "T12:00").toLocaleDateString("en-US", { day: "numeric", month: "short" }) : "";
-const range = (c) => monthName(c.since) + " to " + monthName(c.until);
 function lag(minutes) {
   if (minutes === null) return "n/a";
   if (minutes < 1) return Math.round(minutes * 60) + " sec";
@@ -346,345 +283,280 @@ function lag(minutes) {
   return (Math.round(minutes / 6) / 10) + " h";
 }
 
-// Undoes packMarks: one number back into a day, a minute and three yes/no flags.
-function unpack(code) {
-  const flags = code % 8;
-  const time = (code - flags) / 8;
-  const minute = time % 1440;
-  return { day: (time - minute) / 1440, minute, me: flags % 2 === 1, start: Math.floor(flags / 2) % 2 === 1, reel: flags >= 4 };
+function display(ctx, size) {
+  ctx.font = "700 " + size + "px " + DISPLAY;
 }
-// Day numbers count from the first day of the export. Noon keeps clock changes from shifting the date.
-const dateOfDay = (day) => new Date(DATA.epoch + day * DAY + DAY / 2);
-const dayOfKey = (key) => Math.round((new Date(key + "T00:00").getTime() - DATA.epoch) / DAY);
-
-function sans(ctx, weight, size) {
-  ctx.font = weight + " " + size + "px " + SANS;
-}
-function mono(ctx, size) {
-  ctx.font = "500 " + size + "px " + MONO;
+function text(ctx, size) {
+  ctx.font = "400 " + size + "px " + TEXT;
 }
 
-// Shrinks the font until text fits maxWidth. Returns the size used.
-function fit(ctx, text, weight, start, maxWidth) {
+// Sets the display font at the largest size, up to start, where words fit maxWidth. Returns the size.
+function fit(ctx, words, start, maxWidth) {
   let size = start;
-  sans(ctx, weight, size);
-  while (size > 28 && ctx.measureText(text).width > maxWidth) {
+  display(ctx, size);
+  while (size > 52 && ctx.measureText(words).width > maxWidth) {
     size -= 4;
-    sans(ctx, weight, size);
+    display(ctx, size);
   }
   return size;
 }
 
-// The top of a slide: the date range in small type, one statement at poster size, a line or two under it.
-function heading(ctx, t, c, big, lines) {
-  ctx.fillStyle = t.ink;
-  mono(ctx, 30);
-  ctx.globalAlpha = 0.7;
-  ctx.fillText(range(c), X, 130);
-  ctx.globalAlpha = 1;
-  ctx.letterSpacing = "-8px";
-  fit(ctx, big, "800", 300, MAX);
-  ctx.fillText(big, X - 10, 400);
-  ctx.letterSpacing = "0px";
-  sans(ctx, "500", 46);
-  lines.forEach((line, i) => {
-    fit(ctx, line, "500", 46, MAX);
-    ctx.fillText(line, X, 480 + i * 60);
-  });
-}
-
-// Draws the actogram between top and bottom. level(mark) picks how each mark is drawn:
-// 0 hidden, 1 faint, 2 full ink and litWidth wide. Returns where the rows ended up.
-function plot(ctx, t, c, top, bottom, level, litWidth) {
-  const marks = DATA.plots[c.id].marks.map(unpack);
-  const first = marks[0].day;
-  const days = marks[marks.length - 1].day - first + 1;
-  const row = Math.min(14, (bottom - top) / days);
-  const height = Math.max(2, row * 0.85);
-  const end = top + row * days;
-
-  // Hour lines, labelled on top.
-  ctx.fillStyle = t.ink;
-  mono(ctx, 28);
-  ctx.textAlign = "center";
-  for (const hour of [0, 6, 12, 18, 24]) {
-    const x = LEFT + PLOT_W * hour / 24;
-    ctx.globalAlpha = 0.25;
-    ctx.fillRect(x - 1, top - 14, 2, end - top + 14);
-    ctx.globalAlpha = 0.7;
-    ctx.fillText(String(hour).padStart(2, "0"), x, top - 30);
-  }
-
-  // Month labels down the left, skipped where they would sit on top of each other.
-  ctx.textAlign = "right";
-  let lastY = -100;
-  for (let day = first; day < first + days; day++) {
-    const date = dateOfDay(day);
-    if (day !== first && date.getDate() !== 1) continue;
-    const y = top + (day - first) * row + 22;
-    if (y - lastY < 44) continue;
-    let label = date.toLocaleDateString("en-US", { month: "short" });
-    if (lastY < 0 || date.getMonth() === 0) label += " " + String(date.getFullYear()).slice(2);
-    ctx.fillText(label, LEFT - 22, y);
-    lastY = y;
-  }
-  ctx.textAlign = "left";
-
-  // Faint marks first, so the full ones sit on top.
-  // A chat with 100k messages would bury the full marks, so the faint ones get fainter as they multiply.
-  const faint = Math.max(0.07, Math.min(0.25, 0.25 * 15000 / marks.length));
-  for (const pass of [1, 2]) {
-    ctx.globalAlpha = pass === 1 ? faint : 1;
-    const width = pass === 1 ? 3 : litWidth;
-    for (const m of marks) {
-      if (level(m) !== pass) continue;
-      ctx.fillStyle = m.me ? t.you : t.them;
-      ctx.fillRect(LEFT + PLOT_W * m.minute / 1440 - width / 2, top + (m.day - first) * row, width, height);
+// Draws a sentence over as many lines as it needs. Returns the y of the next free line.
+function wrap(ctx, sentence, x, y, maxWidth, lineHeight) {
+  let line = "";
+  for (const word of sentence.split(" ")) {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, y);
+      y += lineHeight;
+      line = word;
+    } else {
+      line = test;
     }
   }
-  ctx.globalAlpha = 1;
-  return { first, row, end };
+  if (line) ctx.fillText(line, x, y);
+  return y + lineHeight;
 }
 
-// One line of small type under a picture.
-function note(ctx, t, text, y) {
-  ctx.fillStyle = t.ink;
-  ctx.globalAlpha = 0.8;
-  fit(ctx, text, "500", 42, MAX);
-  ctx.fillText(text, X, y);
-  ctx.globalAlpha = 1;
-}
-
-// A label and a number at poster size, the top half of the reply and reaction rows.
-function figure(ctx, t, y, label, number) {
-  ctx.fillStyle = t.ink;
-  sans(ctx, "500", 46);
-  ctx.fillText(label, X, y + 50);
-  ctx.letterSpacing = "-6px";
-  fit(ctx, number, "800", 240, MAX - 220);
-  ctx.fillText(number, X - 8, y + 280);
+// The small capital line that names a slide.
+function kicker(ctx, words) {
+  display(ctx, 52);
+  ctx.letterSpacing = "5px";
+  ctx.fillText(words.toUpperCase(), X, 170);
   ctx.letterSpacing = "0px";
 }
 
-// Two marks and the silence between them, as long as the reply took.
-function gap(ctx, t, y, fromColor, toColor, length) {
-  ctx.fillStyle = fromColor;
-  ctx.fillRect(X, y, 14, 90);
-  ctx.fillStyle = t.ink;
-  ctx.globalAlpha = 0.5;
-  ctx.fillRect(X + 14, y + 43, length, 4);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = toColor;
-  ctx.fillRect(X + 14 + length, y, 14, 90);
-}
-
-// One mark per reaction (or per "unit" reactions when there are too many to fit).
-function tally(ctx, color, y, count, unit) {
-  const columns = Math.floor(MAX / 12);
-  ctx.fillStyle = color;
-  for (let i = 0; i < Math.ceil(count / unit); i++) {
-    ctx.fillRect(X + (i % columns) * 12, y + Math.floor(i / columns) * 40, 6, 30);
-  }
+function footer(ctx) {
+  display(ctx, 52);
+  ctx.fillText("leftonread", X, H - 84);
 }
 
 function emojiAt(ctx, emoji, y) {
   if (!emoji) return;
   // A plain symbol like "❤" draws as a text glyph; ask for the colour emoji.
   if (emoji.length === 1 && emoji.charCodeAt(0) >= 0x2600 && emoji.charCodeAt(0) <= 0x27bf) emoji += "️";
-  sans(ctx, "400", 170);
+  ctx.font = "200px " + TEXT;
   ctx.textAlign = "right";
   ctx.fillText(emoji, W - X, y);
   ctx.textAlign = "left";
 }
 
+// A slide cut into two fields, theirs on top and yours below. The cut sits where the two
+// numbers meet, so the bigger number owns more of the slide.
+// top and bottom are { ground, ink, label, number, value, emoji }.
+function split(ctx, title, top, bottom, sentence) {
+  const total = top.value + bottom.value;
+  let share = total > 0 ? top.value / total : 0.5;
+  share = Math.max(0.32, Math.min(0.6, share)); // both fields keep room for their number
+  const cut = Math.round(H * share);
+  const room = MAX - (top.emoji || bottom.emoji ? 260 : 0);
+
+  ctx.fillStyle = top.ground;
+  ctx.fillRect(0, 0, W, cut);
+  ctx.fillStyle = top.ink;
+  kicker(ctx, title);
+  text(ctx, 64);
+  ctx.fillText(top.label, X, cut - 350);
+  fit(ctx, top.number, 290, room);
+  ctx.fillText(top.number, X - 8, cut - 80);
+  emojiAt(ctx, top.emoji, cut - 100);
+
+  ctx.fillStyle = bottom.ground;
+  ctx.fillRect(0, cut, W, H - cut);
+  ctx.fillStyle = bottom.ink;
+  text(ctx, 64);
+  ctx.fillText(bottom.label, X, cut + 130);
+  fit(ctx, bottom.number, 290, room);
+  ctx.fillText(bottom.number, X - 8, cut + 400);
+  emojiAt(ctx, bottom.emoji, cut + 380);
+  text(ctx, 56);
+  wrap(ctx, sentence, X, H - 290, MAX, 70);
+  footer(ctx);
+}
+
+// A slide with one flat ground and one ink.
+function plain(ctx, ground, ink, title) {
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = ink;
+  kicker(ctx, title);
+  footer(ctx);
+}
+
 function slidesFor(c) {
   const slides = [];
-  const all = () => 2;
+  const months = c.months.slice(-12);
 
-  slides.push((ctx, t) => {
-    heading(ctx, t, c, c.them, [fmt(c.total) + " messages", "one mark each, at the day and minute it was sent"]);
-    plot(ctx, t, c, 700, 1720, all, 3);
+  slides.push((ctx) => {
+    plain(ctx, LIME, INK, "a year of DMs");
+    text(ctx, 110);
+    ctx.fillText("you &", X, 400);
+    const size = fit(ctx, c.them, 300, MAX);
+    ctx.fillText(c.them, X - 8, 420 + size * 0.85);
+    const y = 420 + size + 130;
+    fit(ctx, fmt(c.total), 200, MAX);
+    ctx.fillText(fmt(c.total), X - 6, y + 110);
+    text(ctx, 60);
+    ctx.fillText("messages since " + monthName(c.since), X, y + 200);
+    // One bar per month, as tall as the month was busy.
+    const most = Math.max(1, ...months.map((m) => m.me + m.them));
+    const column = MAX / months.length, base = 1640, tallest = base - (y + 290);
+    months.forEach((m, i) => {
+      const height = Math.max(8, tallest * (m.me + m.them) / most);
+      ctx.fillRect(X + i * column, base - height, column - 14, height);
+    });
+    display(ctx, 52);
+    ctx.textAlign = "center";
+    months.forEach((m, i) => ctx.fillText(monthLetter(m.month), X + i * column + (column - 14) / 2, base + 70));
+    ctx.textAlign = "left";
   });
 
   const startTotal = c.starts.me + c.starts.them;
   if (startTotal > 0) {
-    slides.push((ctx, t) => {
+    slides.push((ctx) => {
       const youMore = c.starts.me >= c.starts.them;
       const pct = Math.round(100 * Math.max(c.starts.me, c.starts.them) / startTotal);
-      heading(ctx, t, c, pct + "%", [
-        "of your conversations start with " + (youMore ? "you" : c.them),
-        "you " + fmt(c.starts.me) + ", " + c.them + " " + fmt(c.starts.them) + ". The wide marks are first messages.",
-      ]);
-      plot(ctx, t, c, 700, 1720, (m) => (m.start ? 2 : 1), 12);
+      split(
+        ctx,
+        "who texts first",
+        { ground: PINK, ink: INK, label: c.them + " starts", number: fmt(c.starts.them), value: c.starts.them },
+        { ground: INK, ink: PAPER, label: "you start", number: fmt(c.starts.me), value: c.starts.me },
+        pct + "% of your conversations start with " + (youMore ? "you" : c.them) + ".",
+      );
     });
   }
 
   if (c.replyMinutes.me !== null || c.replyMinutes.them !== null) {
-    slides.push((ctx, t) => {
-      ctx.fillStyle = t.ink;
-      mono(ctx, 30);
-      ctx.globalAlpha = 0.7;
-      ctx.fillText(range(c), X, 130);
-      ctx.globalAlpha = 1;
+    slides.push((ctx) => {
+      plain(ctx, BLUE, PAPER, "reply time");
       const slowest = Math.max(c.replyMinutes.me ?? 0, c.replyMinutes.them ?? 0, 0.01);
-      const lengthOf = (minutes) => Math.max(20, (MAX - 28) * minutes / slowest);
-      figure(ctx, t, 240, c.them + " replies in", lag(c.replyMinutes.them));
-      if (c.replyMinutes.them !== null) gap(ctx, t, 610, t.you, t.them, lengthOf(c.replyMinutes.them));
-      figure(ctx, t, 900, "you reply in", lag(c.replyMinutes.me));
-      if (c.replyMinutes.me !== null) gap(ctx, t, 1270, t.them, t.you, lengthOf(c.replyMinutes.me));
-      note(ctx, t, "the median wait between a message and its reply", 1620);
+      const rows = [
+        { label: c.them + " replies in", minutes: c.replyMinutes.them, color: LIME, y: 300 },
+        { label: "you reply in", minutes: c.replyMinutes.me, color: PINK, y: 920 },
+      ];
+      for (const row of rows) {
+        ctx.fillStyle = PAPER;
+        text(ctx, 64);
+        ctx.fillText(row.label, X, row.y + 60);
+        fit(ctx, lag(row.minutes), 280, MAX);
+        ctx.fillText(lag(row.minutes), X - 8, row.y + 330);
+        // The bar is as long as the wait.
+        ctx.fillStyle = row.color;
+        ctx.fillRect(X, row.y + 400, Math.max(40, MAX * (row.minutes ?? 0) / slowest), 90);
+      }
+      ctx.fillStyle = PAPER;
+      text(ctx, 56);
+      wrap(ctx, "The usual wait between a message and its reply.", X, H - 290, MAX, 70);
     });
   }
 
-  slides.push((ctx, t) => {
-    heading(ctx, t, c, String(c.peakHour).padStart(2, "0") + ":00", ["the hour you two text most"]);
-    plot(ctx, t, c, 700, 1480, (m) => (Math.floor(m.minute / 60) === c.peakHour ? 2 : 1), 3);
-    // Under the plot, the same 24 hours added up.
+  slides.push((ctx) => {
+    plain(ctx, INK, PAPER, "peak hour");
+    ctx.fillStyle = LIME;
+    fit(ctx, String(c.peakHour).padStart(2, "0") + ":00", 330, MAX);
+    ctx.fillText(String(c.peakHour).padStart(2, "0") + ":00", X - 10, 520);
+    ctx.fillStyle = PAPER;
+    text(ctx, 64);
+    ctx.fillText("is when you two text most.", X, 640);
+    // 24 bars, midnight on the left. The peak hour is the bright one.
     const most = Math.max(1, ...c.hours);
-    const column = PLOT_W / 24;
+    const column = MAX / 24, base = 1560;
     c.hours.forEach((n, hour) => {
-      const height = 200 * n / most;
-      ctx.fillStyle = t.ink;
-      ctx.globalAlpha = hour === c.peakHour ? 1 : 0.3;
-      ctx.fillRect(LEFT + hour * column + 3, 1720 - height, column - 6, height);
+      const height = Math.max(6, 760 * n / most);
+      ctx.fillStyle = hour === c.peakHour ? LIME : "#5a574f";
+      ctx.fillRect(X + hour * column, base - height, column - 8, height);
     });
-    ctx.globalAlpha = 1;
+    ctx.fillStyle = PAPER;
+    display(ctx, 52);
+    for (const hour of [0, 6, 12, 18]) ctx.fillText(String(hour).padStart(2, "0"), X + hour * column, base + 76);
   });
 
   if (c.streak.days > 1) {
-    slides.push((ctx, t) => {
-      const from = dayOfKey(c.streak.from), to = dayOfKey(c.streak.to);
-      heading(ctx, t, c, String(c.streak.days), ["days in a row, " + dayName(c.streak.from) + " to " + dayName(c.streak.to)]);
-      const p = plot(ctx, t, c, 700, 1720, (m) => (m.day >= from && m.day <= to ? 2 : 1), 3);
-      // A bar in the margin marks the rows of the streak.
-      ctx.fillStyle = t.ink;
-      ctx.fillRect(W - X + 14, 700 + (from - p.first) * p.row, 8, (to - from + 1) * p.row);
+    slides.push((ctx) => {
+      plain(ctx, ORANGE, INK, "longest streak");
+      fit(ctx, String(c.streak.days), 440, MAX);
+      ctx.fillText(String(c.streak.days), X - 14, 610);
+      display(ctx, 96);
+      ctx.fillText("days in a row", X, 740);
+      text(ctx, 60);
+      ctx.fillText(dayName(c.streak.from) + " to " + dayName(c.streak.to), X, 830);
+      // One block per day, a week to a row. Rows get thinner so a long streak still fits.
+      const top = 920, cell = MAX / 7;
+      const rows = Math.ceil(c.streak.days / 7);
+      const step = Math.min(cell, (1700 - top) / rows);
+      for (let day = 0; day < c.streak.days; day++) {
+        ctx.fillRect(X + (day % 7) * cell, top + Math.floor(day / 7) * step, cell - 12, Math.max(3, step - 12));
+      }
     });
   }
 
   if (c.words.length > 0) {
-    slides.push((ctx, t) => {
-      ctx.fillStyle = t.ink;
-      mono(ctx, 30);
-      ctx.globalAlpha = 0.7;
-      ctx.fillText(range(c), X, 130);
-      ctx.globalAlpha = 1;
-      const marks = DATA.plots[c.id].marks;
-      const first = unpack(marks[0]).day;
-      const span = Math.max(1, unpack(marks[marks.length - 1]).day - first);
-      const wordDays = DATA.plots[c.id].wordDays;
-      // Each word gets a strip of the whole chat, left to right, with a mark on every day it was said.
-      c.words.slice(0, 6).forEach((w, i) => {
-        const y = 220 + i * 215;
-        ctx.fillStyle = t.ink;
-        fit(ctx, w.word, "800", 88, MAX - 240);
-        ctx.fillText(w.word, X, y + 76);
-        mono(ctx, 34);
+    slides.push((ctx) => {
+      plain(ctx, PAPER, INK, "only you two say");
+      // The more a word is said, the bigger it is set.
+      const words = c.words.slice(0, 6);
+      const most = words[0].count;
+      let y = 250;
+      for (const w of words) {
+        const size = fit(ctx, w.word, Math.max(96, Math.round(190 * Math.sqrt(w.count / most))), MAX - 250);
+        y += size * 0.9;
+        ctx.fillStyle = INK;
+        ctx.fillText(w.word, X - 4, y);
+        ctx.fillStyle = PINK;
+        display(ctx, 56);
         ctx.textAlign = "right";
-        ctx.globalAlpha = 0.7;
-        ctx.fillText("×" + fmt(w.count), W - X, y + 76);
+        ctx.fillText("×" + fmt(w.count), W - X, y);
         ctx.textAlign = "left";
-        ctx.globalAlpha = 0.25;
-        ctx.fillRect(X, y + 150, MAX, 2);
-        ctx.globalAlpha = 0.4; // days with many uses stack up darker
-        for (const day of wordDays[i]) ctx.fillRect(X + (MAX - 4) * (day - first) / span, y + 104, 4, 46);
-        ctx.globalAlpha = 1;
-      });
-      mono(ctx, 28);
-      ctx.globalAlpha = 0.7;
-      ctx.fillText(monthName(c.since), X, 1560);
-      ctx.textAlign = "right";
-      ctx.fillText(monthName(c.until), W - X, 1560);
-      ctx.textAlign = "left";
-      ctx.globalAlpha = 1;
-      note(ctx, t, "nobody else in your DMs says these", 1700);
+        y += 50;
+      }
+      ctx.fillStyle = INK;
+      text(ctx, 56);
+      wrap(ctx, "Nobody else in your DMs uses these words.", X, H - 290, MAX, 70);
     });
   }
 
-  const reelTotal = c.reels.me + c.reels.them;
-  if (reelTotal > 0) {
-    slides.push((ctx, t) => {
+  if (c.reels.me + c.reels.them > 0) {
+    slides.push((ctx) => {
       const diff = Math.abs(c.reels.me - c.reels.them);
-      const who = diff === 0 ? "exactly even" : (c.reels.me > c.reels.them ? "you" : c.them) + " sent " + fmt(diff) + " more";
-      heading(ctx, t, c, fmt(reelTotal), ["reels traded, " + who, "you " + fmt(c.reels.me) + ", " + c.them + " " + fmt(c.reels.them)]);
-      plot(ctx, t, c, 700, 1720, (m) => (m.reel ? 2 : 1), 8);
+      const line = diff === 0 ? "Exactly even." : (c.reels.me > c.reels.them ? "You" : c.them) + " sent " + fmt(diff) + " more.";
+      split(
+        ctx,
+        "reels",
+        { ground: LIME, ink: INK, label: c.them + " sent", number: fmt(c.reels.them), value: c.reels.them },
+        { ground: BLUE, ink: PAPER, label: "you sent", number: fmt(c.reels.me), value: c.reels.me },
+        line,
+      );
     });
   }
 
   if (c.reactions.me.count + c.reactions.them.count > 0) {
-    slides.push((ctx, t) => {
-      ctx.fillStyle = t.ink;
-      mono(ctx, 30);
-      ctx.globalAlpha = 0.7;
-      ctx.fillText(range(c), X, 130);
-      ctx.globalAlpha = 1;
-      // Seven rows of marks is all a block has room for.
-      const room = 7 * Math.floor(MAX / 12);
-      const unit = Math.ceil(Math.max(c.reactions.me.count, c.reactions.them.count) / room);
-      figure(ctx, t, 240, c.them + " reacted", fmt(c.reactions.them.count));
-      emojiAt(ctx, c.reactions.them.top, 510);
-      tally(ctx, t.them, 590, c.reactions.them.count, unit);
-      figure(ctx, t, 940, "you reacted", fmt(c.reactions.me.count));
-      emojiAt(ctx, c.reactions.me.top, 1210);
-      tally(ctx, t.you, 1290, c.reactions.me.count, unit);
-      const each = unit === 1 ? "one mark per reaction" : "one mark per " + unit + " reactions";
-      note(ctx, t, each + ", next to the emoji each of you uses most", 1700);
+    slides.push((ctx) => {
+      split(
+        ctx,
+        "reactions",
+        { ground: ORANGE, ink: INK, label: c.them + " reacted", number: fmt(c.reactions.them.count), value: c.reactions.them.count, emoji: c.reactions.them.top },
+        { ground: PAPER, ink: INK, label: "you reacted", number: fmt(c.reactions.me.count), value: c.reactions.me.count, emoji: c.reactions.me.top },
+        "Next to each number, the emoji that person uses most.",
+      );
     });
   }
   return slides;
 }
 
-function drawSlide(canvas, draw, theme, c) {
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = theme.ground;
-  ctx.fillRect(0, 0, W, H);
-  ctx.textBaseline = "alphabetic";
-  draw(ctx, theme);
-  // Bottom line: the tool's name on the left, whose ink is whose on the right.
-  mono(ctx, 30);
-  ctx.fillStyle = theme.ink;
-  ctx.fillText("leftonread", X, H - 80);
-  let x = W - X;
-  for (const [name, color] of [[c.them, theme.them], ["you", theme.you]]) {
-    x -= ctx.measureText(name).width;
-    ctx.fillStyle = theme.ink;
-    ctx.fillText(name, x, H - 80);
-    ctx.fillStyle = color;
-    ctx.fillRect(x - 22, H - 106, 8, 30);
-    x -= 60;
-  }
-}
-
 function showOverview() {
   root.replaceChildren();
   const o = DATA.overview;
-  resetColors();
   root.append(el("h1", "", fmt(o.messages) + " messages in " + fmt(o.chats) + " chats"));
-  root.append(el("p", "lede", "You sent " + fmt(o.reelsSent) + " reels and got " + fmt(o.reelsReceived) + " back. Every chat runs along the same months, one column a day: your messages rise above the line, theirs hang below it. Open a one-to-one chat for its slides."));
+  root.append(el("p", "lede", "You sent " + fmt(o.reelsSent) + " reels and got " + fmt(o.reelsReceived) + " back. A longer bar is a busier chat. Open a one-to-one chat for its slides."));
+  const key = el("p", "key");
+  const yours = el("span", "", "your messages"), theirs = el("span", "", "theirs");
+  yours.prepend(el("i"));
+  theirs.prepend(el("i", "them"));
+  key.append(yours, theirs);
+  root.append(key);
 
-  // Count each chat's messages per day and side, and find the busiest day to scale by.
-  const counts = {};
-  let lastDay = 0, most = 1;
-  for (const chat of o.list) {
-    const mine = [], theirs = [];
-    for (const code of DATA.plots[chat.id].marks) {
-      const m = unpack(code);
-      const side = m.me ? mine : theirs;
-      side[m.day] = (side[m.day] ?? 0) + 1;
-      most = Math.max(most, side[m.day]);
-      lastDay = Math.max(lastDay, m.day);
-    }
-    counts[chat.id] = { mine, theirs };
-  }
-
-  const month = (day) => dateOfDay(day).toLocaleDateString("en-US", { month: "short", year: "numeric" });
-  const axis = el("div", "axis");
-  axis.append(el("span", "", month(0)), el("span", "", month(lastDay)));
-  root.append(axis);
-
-  const style = getComputedStyle(document.body);
-  const ink = style.getPropertyValue("--ink"), them = style.getPropertyValue("--them");
   const list = el("ul", "chatlist");
+  const max = o.list.length ? o.list[0].total : 1;
   const hasWrapped = new Set(DATA.chats.map((c) => c.id));
   for (const chat of o.list) {
     const li = el("li");
@@ -696,49 +568,32 @@ function showOverview() {
       li.append(el("span", "name", chat.title + (chat.isGroup ? " (group)" : "")));
     }
     li.append(el("span", "n", fmt(chat.total)));
-    const canvas = el("canvas");
-    canvas.width = 2200;
-    canvas.height = 112;
-    const ctx = canvas.getContext("2d");
-    const column = canvas.width / (lastDay + 1);
-    // Square root, so a quiet day still shows next to the busiest one.
-    const heightOf = (n) => 54 * Math.sqrt((n ?? 0) / most);
-    for (let day = 0; day <= lastDay; day++) {
-      const up = heightOf(counts[chat.id].mine[day]), down = heightOf(counts[chat.id].theirs[day]);
-      ctx.fillStyle = ink;
-      ctx.fillRect(day * column, 55 - up, Math.max(1, column - 1), up);
-      ctx.fillStyle = them;
-      ctx.fillRect(day * column, 57, Math.max(1, column - 1), down);
-    }
-    li.append(canvas);
+    const bar = el("div", "bar");
+    bar.style.width = Math.max(1, 100 * chat.total / max) + "%";
+    const share = el("span");
+    share.style.width = (100 * chat.mine / chat.total) + "%";
+    bar.append(share);
+    li.append(bar);
     list.append(li);
   }
   root.append(list);
 }
 
-// The chat page takes the colours of its slides.
-function resetColors() {
-  for (const name of ["--bg", "--ink", "--muted", "--line"]) document.body.style.removeProperty(name);
-}
-
 function showChat(c) {
   root.replaceChildren();
-  const theme = themeFor(c.peakHour);
-  document.body.style.setProperty("--bg", theme.ground);
-  document.body.style.setProperty("--ink", theme.ink);
-  document.body.style.setProperty("--muted", theme.ink + "b0");
-  document.body.style.setProperty("--line", theme.ink + "50");
   const back = el("a", "back", "← all chats");
   back.href = "#";
   root.append(back, el("h1", "", "You & " + c.them));
-  root.append(el("p", "muted", fmt(c.total) + " messages, " + range(c)));
+  root.append(el("p", "lede", fmt(c.total) + " messages, " + monthName(c.since) + " to " + monthName(c.until) + "."));
   const grid = el("div", "slides");
   slidesFor(c).forEach((draw, i) => {
     const figure = el("figure");
     const canvas = el("canvas");
     canvas.width = W;
     canvas.height = H;
-    drawSlide(canvas, draw, theme, c);
+    const ctx = canvas.getContext("2d");
+    ctx.textBaseline = "alphabetic";
+    draw(ctx);
     const button = el("button", "", "Save PNG");
     button.onclick = () => canvas.toBlob((blob) => {
       const a = document.createElement("a");
@@ -765,12 +620,6 @@ window.addEventListener("hashchange", route);
 route();
 `;
 
-export function wrappedHtml(data: {
-  overview: Overview;
-  chats: ChatStats[];
-  plots: Record<string, Plot>;
-  epoch: number;
-  initial: string | null;
-}): string {
+export function wrappedHtml(data: { overview: Overview; chats: ChatStats[]; initial: string | null }): string {
   return page("Wrapped", CSS, data, SCRIPT, `<main id="root"></main>`);
 }

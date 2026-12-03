@@ -50,17 +50,18 @@ export function page(title: string, css: string, data: unknown, script: string, 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <style>
-/* Two inks on a plain ground: --ink is you and the text, --them is everyone else. Data is set in mono. */
-:root { --bg: #ffffff; --ink: #0b0b0b; --muted: #5c5c5c; --line: #cfcfcf; --them: #1626c9; --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace; }
+/* Paper and ink, one loud colour for "them". Headings in Futura, reading text in Georgia, nothing under 15px. */
+:root { --bg: #f4efe6; --ink: #141414; --muted: #6b665c; --line: #d6cfc0; --them: #ff3d7f; --display: Futura, "Century Gothic", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #0c0c0e; --ink: #f4f4f4; --muted: #9a9a9a; --line: #3a3a3a; --them: #ffd400; }
+  :root { --bg: #141414; --ink: #f4efe6; --muted: #a39d90; --line: #3a3833; --them: #c8f03c; }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.5 Georgia, "Times New Roman", serif; }
 a { color: inherit; }
-main { max-width: 1100px; margin: 0 auto; padding: 32px 16px 80px; }
-h1 { font-size: clamp(44px, 8vw, 88px); font-weight: 800; line-height: 0.95; letter-spacing: -0.045em; margin: 12px 0 8px; }
-button { font: 13px/1 var(--mono); padding: 9px 12px; border: 1px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; }
+main { max-width: 1100px; margin: 0 auto; padding: 40px 20px 96px; }
+h1 { font: 700 clamp(44px, 7vw, 84px)/1 var(--display); letter-spacing: -0.02em; margin: 14px 0 10px; }
+h2, h3 { font-family: var(--display); }
+button { font: 700 15px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; padding: 12px 16px; border: 2px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; }
 button:hover { background: var(--ink); color: var(--bg); }
 .muted { color: var(--muted); }
 ${css}

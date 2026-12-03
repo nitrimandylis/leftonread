@@ -186,22 +186,22 @@ export function buildKeepsake(db: DatabaseSync, chatId: string, anon: boolean, m
 const CSS = `
 .toolbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
 .toolbar .primary { background: var(--ink); color: var(--bg); }
-.toolbar .muted { margin-left: auto; font: 12px var(--mono); }
+.toolbar .muted { margin-left: auto; font-size: 15px; }
 .cover { padding: 48px 0 24px; }
-.cover input { font: inherit; font-size: clamp(44px, 8vw, 88px); font-weight: 800; letter-spacing: -0.045em; border: none; background: transparent; color: var(--ink); width: 100%; padding: 0; }
+.cover input { font: inherit; font-size: clamp(44px, 8vw, 88px); font-family: var(--display); font-weight: 700; letter-spacing: -0.02em; border: none; background: transparent; color: var(--ink); width: 100%; padding: 0; }
 .chapter { margin-top: 40px; }
 .chapter > header { display: flex; align-items: center; gap: 8px; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
-.chapter > header h2 { margin: 0; flex: 1; font-size: 28px; letter-spacing: -0.03em; }
+.chapter > header h2 { margin: 0; flex: 1; font-size: 30px; }
 .chapter > header button { padding: 5px 10px; }
 .moment { border-bottom: 1px solid var(--line); padding: 18px 0 20px; break-inside: avoid; }
 .moment.dropped { opacity: 0.35; }
 .moment h3 { margin: 0; font-size: 18px; }
-.moment .note { font: 12px var(--mono); margin-top: 2px; }
-.moment label { float: right; font: 12px var(--mono); cursor: pointer; }
+.moment .note { font-size: 15px; margin-top: 2px; }
+.moment label { float: right; font: 700 15px var(--display); cursor: pointer; }
 .moment img { display: block; max-width: 100%; max-height: 420px; margin: 12px 0 0; }
 .line { margin: 6px 0 0; overflow-wrap: anywhere; }
 .line b { margin-right: 6px; }
-.line .muted { font: 12px var(--mono); }
+.line .muted { font-size: 15px; }
 .moment textarea { width: 100%; margin-top: 12px; font: inherit; font-style: italic; padding: 6px 0; border: none; border-bottom: 1px dashed var(--ink); border-radius: 0; background: transparent; color: var(--ink); resize: vertical; }
 .caption-print { display: none; font-style: italic; margin: 10px 0 0; }
 @page { size: A5; margin: 14mm 12mm; }

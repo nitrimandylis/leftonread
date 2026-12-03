@@ -114,13 +114,13 @@ export function buildTaste(db: DatabaseSync, anon: boolean): Taste {
 const CSS = `
 .friends { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 36px 24px; margin-top: 20px; }
 .friend, .person { border-top: 2px solid var(--ink); padding-top: 10px; min-width: 0; }
-.friend h3, .person h3 { margin: 0 0 4px; font-size: 36px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+.friend h3, .person h3 { margin: 0 0 4px; font-size: 36px; line-height: 1.1; }
 .meter { height: 14px; background: var(--them); margin: 10px 0 14px; }
 .meter div { height: 100%; background: var(--ink); }
-.tags { margin: 2px 0 14px; font: 12px/1.6 var(--mono); overflow-wrap: anywhere; }
-h2 { margin: 64px 0 0; font-size: 28px; letter-spacing: -0.03em; }
+.tags { margin: 2px 0 14px; font-size: 16px; overflow-wrap: anywhere; }
+h2 { margin: 64px 0 0; font-size: 30px; }
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 36px 24px; margin-top: 20px; }
-.person ol { margin: 8px 0 0; padding-left: 28px; font: 12px/1.7 var(--mono); }
+.person ol { margin: 8px 0 0; padding-left: 28px; font-size: 16px; }
 `;
 
 const SCRIPT = String.raw`

@@ -226,7 +226,7 @@ const CSS = `
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 36px 24px; margin-top: 24px; }
 .card { border-top: 2px solid var(--ink); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .card .caption { margin: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.card .meta { font: 12px/1.5 var(--mono); }
+.card .meta { font-size: 15px; }
 .embed { min-height: 120px; }
 .embed blockquote { margin: 0 !important; min-width: 0 !important; width: 100% !important; }
 `;

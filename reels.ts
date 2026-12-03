@@ -115,15 +115,15 @@ export function buildReels(db: DatabaseSync, anon: boolean): Reel[] {
 
 const CSS = `
 .search { position: sticky; top: 0; background: var(--bg); padding: 12px 0; z-index: 2; }
-.search input { width: 100%; font: 20px var(--mono); padding: 12px 0; border: none; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); outline: none; }
+.search input { width: 100%; font: inherit; font-size: 22px; padding: 12px 0; border: none; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); outline: none; }
 .search input:focus { border-bottom-width: 4px; }
-.count { margin: 8px 0 0; font: 12px var(--mono); }
+.count { margin: 8px 0 0; font-size: 15px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 36px 24px; margin-top: 24px; }
 .card { border-top: 2px solid var(--ink); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 13px var(--mono); }
-.card .rank { font: 800 44px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: -0.04em; }
+.card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 700 16px var(--display); }
+.card .rank { font-size: 56px; line-height: 1; }
 .card .caption { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.card .meta { font: 12px/1.5 var(--mono); }
+.card .meta { font-size: 15px; }
 .embed { min-height: 120px; }
 .embed blockquote { margin: 0 !important; min-width: 0 !important; width: 100% !important; }
 #more { height: 1px; }
