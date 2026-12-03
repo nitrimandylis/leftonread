@@ -1,6 +1,6 @@
 {
   "name": "@nitrimandylis/leftonread",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Turn your Instagram data export into a per-chat Wrapped and a ranked archive of every reel you traded. Runs locally.",
   "license": "MIT",
   "type": "module",
