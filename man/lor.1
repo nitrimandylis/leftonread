@@ -1,6 +1,6 @@
 .TH LOR 1 "2026-12-02" "leftonread 0.1.0" "User Commands"
 .SH NAME
-lor \- turn an Instagram data export into a Wrapped and a reel archive
+lor \- turn an Instagram data export into a Wrapped, a reel archive and a keepsake
 .SH SYNOPSIS
 .B lor
 .I command
@@ -32,6 +32,24 @@ One-to-one chats only; groups appear in the overview without slides.
 Write every shared reel ranked by reactions (laughing emoji weigh more),
 laugh replies within 30 minutes, and how many chats it was sent to, with a
 search box over caption, creator, chat, person and month.
+.TP
+.B keepsake \-\-chat \fIname\fR
+Write an editable booklet of one chat: firsts, the moments that got the most
+reactions and laughs, where each inside joke started, and one photo a month.
+Keep or drop moments, reorder chapters and add captions (saved in the browser),
+then print to an A5 PDF. Photos are read from the export ingest was given,
+so keep it where it was.
+.TP
+.B taste
+Write each person's top creators, how many of each friend's creators you send
+too, and who got whom into a creator.
+.TP
+.B backlog
+Write the shared reels and saved posts worth acting on, sorted into recipe,
+place, experience, product, workout and tip by English and Greek keyword rules.
+Saved-post captions are read with
+.BR yt-dlp (1),
+one every 2 seconds, cached.
 .SH OPTIONS
 .TP
 .BI \-\-db " path"
@@ -52,8 +70,14 @@ wrapped: open on the chat whose first name contains
 Write the HTML without opening the browser.
 .TP
 .B \-\-anon
-wrapped and reels: replace other people's names with "them"
+Replace other people's names with "them"
 and chat titles with numbers.
+.TP
+.B \-\-llm
+backlog: send the public captions the rules could not place to Claude
+(claude-opus-5-5) in batches of 100, and cache its labels.
+Needs
+.BR ANTHROPIC_API_KEY .
 .TP
 .B \-\-json
 Print one JSON value on stdout instead of the summary.
@@ -67,7 +91,7 @@ Show the version.
 .SH JSON OUTPUT
 .TP
 .B ingest
-{db, files, chats, messages, added, reels, owner}
+{db, files, chats, messages, added, reels, saved, owner}
 .TP
 .B chats
 [{id, title, isGroup, total}]
@@ -82,6 +106,15 @@ were no replies.
 {path, total, top}, where top holds the 20 best
 {code, caption, creator, ts, month, from, chats, senders,
 reactions, laughs, score}.
+.TP
+.B keepsake
+{path, title, chapters: [{chapter, moments}]}
+.TP
+.B taste
+{path, people, friends}
+.TP
+.B backlog
+{path, counts, unplaced, items}
 .SH EXIT STATUS
 0 on success, 1 on a runtime error, 2 on a usage error.
 .SH FILES

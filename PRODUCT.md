@@ -81,3 +81,19 @@ and creator in the export), 6,928 other links, 3.3k photos, 2k voice notes,
   reels from 9,946 shares). Reels page is 3.6 MB.
 - Saved posts are not in a Messages-only export; 0.3.0's backlog needs the user
   to tick Saved too.
+
+## Status (2026-12-03)
+- 0.2.0 and 0.3.0 features built, not yet published (package still says 0.1.0):
+  `keepsake`, `taste`, `backlog [--llm]`. Each is its own command and page.
+- Keepsake pulls only the photos it uses out of the original export, so ingest
+  now records its input paths (`meta.sources`) and photo messages keep their
+  export path in `messages.link`. Databases from 0.1.0 need a fresh ingest.
+- Backlog rules on the author's export place ~160 of 8.4k reels with decent
+  precision (strong keywords count double, hashtags ignored, meme markers veto).
+  `--llm` labels the rest with claude-opus-5-5, 100 captions a call, cached in
+  `categories`; raw `fetch`, no SDK, to keep zero runtime deps.
+- Taste overlap = share of a friend's creators you also send. Introductions only
+  count if the person later sent that creator themselves.
+- Wrapped slides redesigned: each slide is a piece of the thread (them left, you
+  right, bubble width = value), one ground per chat from its peak hour, five
+  hour themes.
