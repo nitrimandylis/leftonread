@@ -8,12 +8,12 @@ description: Drive the lor CLI (npm @nitrimandylis/leftonread), which turns an I
 ## Setup
 - Needs Node 24+ and `unzip`. If `lor` is not on PATH it has not been installed: offer `npm i -g @nitrimandylis/leftonread`, or run once with `npx @nitrimandylis/leftonread <command>`.
 - The user gets the export from Instagram: Accounts Center > Your information and permissions > Download your information, Messages ticked, **JSON** format. HTML exports do not work. Large exports arrive as several zips: pass all of them to one `ingest`.
-- Data lives in `~/.config/leftonread/` (`data.db`, `wrapped.html`, `reels.html`). These are private messages: never paste their contents anywhere outside the conversation, never commit them.
+- Data lives in `~/.config/leftonread/` (`data.db` and one `.html` per command). These are private messages: never paste their contents anywhere outside the conversation, never commit them.
 
 ## Commands (all run unattended, none wait for input)
 - `lor ingest <zip|folder>... --json`: a few seconds per 100k messages. Safe to rerun; duplicates are skipped.
 - `lor chats --json`: instant. Use it to find a name for `--chat`.
-- `lor wrapped [--chat <first name>] [--anon] --json`: writes the page and prints stats; `--json` never opens a browser. Without `--json` it opens the browser, which is fine to run but leaves a window for the user.
+- `lor wrapped [--chat <name>] [--anon] --json`: writes the page and prints stats for every chat, groups included (a group has `isGroup: true` and a `members` list); `--json` never opens a browser. Without `--json` it opens the browser, which is fine to run but leaves a window for the user.
 - `lor reels [--anon] --json`: top 20 reels plus the page path.
 - `lor keepsake --chat <name> [--anon] --json`: chapter counts plus the page path. The user picks moments and prints in the browser; you cannot do that part. Matches any chat title, groups included. Needs the original export still at the path `ingest` was given, for photos.
 - `lor taste [--anon] --json`: per-person top creators and per-friend overlap and introductions.
@@ -22,14 +22,13 @@ description: Drive the lor CLI (npm @nitrimandylis/leftonread), which turns an I
 
 ## Things that will bite you
 - Run `ingest` first. Every other command exits 1 with "no data yet" until then.
-- `--chat` matches the other person's **first name**, substring, case-insensitive, one-to-one chats only. Groups have no Wrapped.
-- `--anon` changes names in output and pages to "them" / "chat N", but `--chat` still matches real names.
+- `--chat` matches the other person's **first name** or a group's title, substring, case-insensitive.
+- `--anon` changes names in output and pages to "them" / "chat N" ("person N" / "group N" for groups), but `--chat` still matches real names.
 - The owner of the export is guessed from "You sent an attachment." messages. `ingest --json` reports it as `owner`; if that is wrong, every "you" stat is wrong.
 - Times use the machine's local time zone.
 - Saved posts only exist if the export had Saved ticked; their captions come from `yt-dlp`, one request every 2 seconds, so the first `backlog` run on a big Saved list takes a while. Failures are cached as empty and not retried.
 - Databases from before keepsake have no photo paths: delete `data.db` and ingest again.
-- `replyMinutes.me`/`.them` is `null` when there were no replies in that direction, not zero.
+- `replyMinutes` is the median wait for the first answer to a conversation's opening message. `.me`/`.them` is `null` when none was answered in that direction, not zero.
 
 ## Cannot do (yet)
-- Group-chat Wrapped.
 - Anything needing Instagram login or live data: it only reads the export.

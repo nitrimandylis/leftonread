@@ -27,9 +27,9 @@ Usage:
 
 Options:
   --db <path>     database file (default ~/.config/leftonread/data.db)
-  --out <path>    where wrapped/reels write their HTML (default ~/.config/leftonread/)
+  --out <path>    where the page is written (default ~/.config/leftonread/)
   --no-open       write the HTML but do not open the browser
-  --anon          replace names with "them" in pages and output
+  --anon          replace other people's names in pages and output
   --llm           backlog: let Claude sort what the rules cannot, through
                   claude -p (sends public captions only)
   --json          print one JSON value instead of the summary

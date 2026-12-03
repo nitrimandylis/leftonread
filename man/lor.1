@@ -9,8 +9,8 @@ lor \- turn an Instagram data export into a Wrapped, a reel archive and a keepsa
 .B lor
 reads the JSON Instagram export into a local SQLite database, then writes
 self-contained HTML pages and opens them in the browser.
-Nothing leaves the machine, except that the reels page loads Instagram's
-embed script to show each reel.
+Nothing leaves the machine, except that the reels and backlog pages load
+Instagram's embed script to show each reel.
 .SH COMMANDS
 .TP
 .B ingest \fIzip|folder\fR...
@@ -25,8 +25,9 @@ List every chat with its message count, largest first.
 .B wrapped
 Write a per-chat Wrapped: who texts first, reply time each way, peak hour,
 longest streak, words only the two of you use, reel balance, reactions.
+A group chat ranks its members instead: who talks most, who starts,
+who sends the most reels and reactions.
 Each slide is a 9:16 image with a Save PNG button.
-One-to-one chats only; groups appear in the overview without slides.
 .TP
 .B reels
 Write every shared reel ranked by reactions (laughing emoji weigh more),
@@ -57,21 +58,21 @@ Database file. Default
 .IR ~/.config/leftonread/data.db .
 .TP
 .BI \-\-out " path"
-Where wrapped or reels writes its HTML. Default
-.I ~/.config/leftonread/wrapped.html
-or
-.IR reels.html .
+Where the command writes its HTML. Default
+.IR ~/.config/leftonread/ ,
+in a file named after the command.
 .TP
 .BI \-\-chat " name"
-wrapped: open on the chat whose first name contains
-.IR name .
+wrapped, keepsake: the chat whose title contains
+.IR name ,
+the other person's first name or a group's title.
 .TP
 .B \-\-no\-open
 Write the HTML without opening the browser.
 .TP
 .B \-\-anon
 Replace other people's names with "them"
-and chat titles with numbers.
+("person 1", "person 2" in a group) and chat titles with numbers.
 .TP
 .B \-\-llm
 backlog: send the public captions the rules could not place to Claude by running
@@ -93,13 +94,15 @@ Show the version.
 {db, files, chats, messages, added, reels, saved, owner}
 .TP
 .B chats
-[{id, title, isGroup, total}]
+[{id, title, isGroup, total, mine}]
 .TP
 .B wrapped
 {path, overview, chats} or, with \-\-chat, {path, chat}.
-A chat is {id, them, since, until, total, sent, starts, replyMinutes, peakHour,
-hours, streak, words, reels, reactions}; replyMinutes values are null when there
-were no replies.
+A chat is {id, them, isGroup, members, since, until, total, sent, starts,
+replyMinutes, peakHour, hours, months, streak, words, reels, reactions}.
+In a group, them is the title and the "them" side of each count is everyone else.
+members holds {name, sent, starts, reels, reactions, emoji} per person.
+replyMinutes values are null when no opening message got an answer.
 .TP
 .B reels
 {path, total, top}, where top holds the 20 best
