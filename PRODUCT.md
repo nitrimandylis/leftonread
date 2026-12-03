@@ -95,6 +95,17 @@ and creator in the export), 6,928 other links, 3.3k photos, 2k voice notes,
   cached in `categories`. No API key, no SDK, zero runtime deps.
 - Taste overlap = share of a friend's creators you also send. Introductions only
   count if the person later sent that creator themselves.
+- Wrapped covers group chats: the same stats with "them" as everyone else, plus a
+  per-member tally (sent, starts, reels, reactions, top emoji) drawn as ranked
+  slides, six people each. `--anon` names members "person N".
+- "Words only you two use" now means 5+ uses here and at most 2 anywhere else. The
+  old 90% share rule handed ordinary words to a chat that held half the export.
+- Reply time is the median wait from a conversation's opening message to the
+  other side's first answer. The old in-conversation median came out as seconds.
+- One test runs every page's script against a stand-in browser (no real
+  rendering), so a typo or a missing data field fails `bun test`.
+- Version set to 0.3.0. First npm publish is done by hand; later releases go
+  through a GitHub release and `publish.yml`.
 - Look (2026-12-03): Wrapped slides are posters (one huge number, one sentence,
   one plain shape, flat colour fields, split slides for you-vs-them). Nothing on
   a slide under 52px. Pages: paper and ink with one loud colour, Futura headings,
