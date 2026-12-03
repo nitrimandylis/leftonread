@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS messages (
   caption TEXT,
   creator TEXT,
   reel TEXT,
+  call_seconds INTEGER,
   UNIQUE (chat_id, ts, sender, content)
 );
 CREATE INDEX IF NOT EXISTS messages_chat_ts ON messages (chat_id, ts);
@@ -45,6 +46,9 @@ export function openDb(path: string): DatabaseSync {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(SCHEMA);
+  // Databases made before 0.4.0 have no call lengths. Running ingest again fills them in.
+  const columns = db.prepare("PRAGMA table_info(messages)").all() as { name: string }[];
+  if (!columns.some((c) => c.name === "call_seconds")) db.exec("ALTER TABLE messages ADD COLUMN call_seconds INTEGER");
   return db;
 }
 
@@ -208,8 +212,9 @@ export function ingest(inputs: string[], dbPath: string): IngestSummary {
       "INSERT INTO chats (id, title, is_group, participants) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET title = excluded.title, is_group = excluded.is_group, participants = excluded.participants",
     );
     const insertMessage = db.prepare(
-      "INSERT OR IGNORE INTO messages (chat_id, sender, ts, content, kind, link, caption, creator, reel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO messages (chat_id, sender, ts, content, kind, link, caption, creator, reel, call_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
+    const setCall = db.prepare("UPDATE messages SET call_seconds = ? WHERE chat_id = ? AND ts = ? AND sender = ? AND content = ?");
     const insertReaction = db.prepare("INSERT INTO reactions (message_id, actor, emoji) VALUES (?, ?, ?)");
 
     let added = 0;
@@ -235,9 +240,14 @@ export function ingest(inputs: string[], dbPath: string): IngestSummary {
           m.share?.share_text ?? null,
           m.share?.original_content_owner ?? null,
           m.share?.link ? reelCode(m.share.link) : null,
+          m.call_duration ?? null,
         );
         // A message already stored (from an earlier ingest or another zip part) keeps its reactions.
-        if (result.changes === 0) continue;
+        // A call stored before call lengths were kept gets its length now.
+        if (result.changes === 0) {
+          if (m.call_duration !== undefined) setCall.run(m.call_duration, chatId, m.timestamp_ms, m.sender_name, m.content ?? "");
+          continue;
+        }
         added++;
         for (const r of m.reactions ?? []) {
           insertReaction.run(result.lastInsertRowid, r.actor, r.reaction);

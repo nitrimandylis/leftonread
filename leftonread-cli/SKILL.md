@@ -13,7 +13,7 @@ description: Drive the lor CLI (npm @nitrimandylis/leftonread), which turns an I
 ## Commands (all run unattended, none wait for input)
 - `lor ingest <zip|folder>... --json`: a few seconds per 100k messages. Safe to rerun; duplicates are skipped.
 - `lor chats --json`: instant. Use it to find a name for `--chat`.
-- `lor wrapped [--chat <name>] [--anon] --json`: writes the page and prints stats for every chat, groups included (a group has `isGroup: true` and a `members` list); `--json` never opens a browser. Without `--json` it opens the browser, which is fine to run but leaves a window for the user.
+- `lor wrapped [--chat <name>] [--anon] --json`: writes the page and prints stats for every chat, groups included (a group has `isGroup: true` and a `members` list). Each chat also carries `ends` (last word), `leftOnRead` (`me` is how often the user got no answer), `doubleTexts`, `night` (00:00 to 05:00), `wordsPerText`, `media`, `busiest`, `silence`, `calls` (seconds; all zero until the export is ingested again with 0.4.0+) and `topMessage` (groups only, null with `--anon`); `--json` never opens a browser. Without `--json` it opens the browser, which is fine to run but leaves a window for the user.
 - `lor reels [--anon] --json`: top 20 reels plus the page path.
 - `lor keepsake --chat <name> [--anon] --json`: chapter counts plus the page path. The user picks moments and prints in the browser; you cannot do that part. Matches any chat title, groups included. Needs the original export still at the path `ingest` was given, for photos.
 - `lor taste [--anon] --json`: per-person top creators and per-friend overlap and introductions.

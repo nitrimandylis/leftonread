@@ -43,6 +43,11 @@ on every command, man page, agent skill).
 - Per-chat Wrapped first (who texts first, reply lag each way, peak hour,
   longest streak, words only the two of you use, reel balance, reactions),
   plus an account overview linking to each chat.
+- Added 2026-12-03: last word, left on read (a conversation with no reply and
+  no reaction), double texts (again after 1h+ with no reply), after-midnight
+  share, busiest day, longest silence, call time, message length, media mix,
+  and a group's most reacted message. Call time needs `call_seconds`, which
+  older databases get by running `ingest` again.
 - 9:16 story slides with a Save PNG button drawn with the browser's `<canvas>`.
 - Cards show first names only; `--anon` replaces them with "them".
 

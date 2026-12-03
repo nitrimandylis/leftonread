@@ -51,11 +51,12 @@ function fixture(): string {
   writeChat(root, "nikos_2", ["Alex Me", "Nikos K"], [
     reel("Nikos K", T0 + 3 * DAY, "AAA", "cat falls off table 😂"),
     reel("Nikos K", T0 + 3 * DAY + 1000, "BBB", "boring reel"),
+    { sender_name: "Nikos K", timestamp_ms: T0 + 3 * DAY + 1500, content: "Nikos K started a video chat", call_duration: 125 },
     { sender_name: "Alex Me", timestamp_ms: T0 + 3 * DAY + 2000, content: "Reacted 😂 to your message" },
   ]);
   // Three participants make it a group.
   writeChat(root, "crew_3", ["Alex Me", "Dora V", "Petros L"], [
-    { sender_name: "Dora V", timestamp_ms: T0 + 7 * DAY, content: "who is coming" },
+    { sender_name: "Dora V", timestamp_ms: T0 + 7 * DAY, content: "who is coming", reactions: [{ reaction: "👍", actor: "Petros L" }, { reaction: "👍", actor: "Alex Me" }] },
     { sender_name: "Petros L", timestamp_ms: T0 + 7 * DAY + 60000, content: "me" },
     { sender_name: "Dora V", timestamp_ms: T0 + 7 * DAY + 120000, content: "ok" },
     { sender_name: "Alex Me", timestamp_ms: T0 + 7 * DAY + 180000, content: "also me" },
@@ -102,20 +103,36 @@ test("ingest, wrapped and reels on a synthetic export", () => {
   expect(maria.words.map((w) => w.word)).toContain("blorp");
   expect(maria.reels).toEqual({ me: 1, them: 0 });
   expect(maria.reactions.them).toEqual({ count: 1, top: "😂" });
+  // Maria had the last word on day 1, you on days 2 and 3. Day 3 got no reply at all.
+  expect(maria.ends).toEqual({ me: 2, them: 1 });
+  expect(maria.leftOnRead).toEqual({ me: 1, them: 0 });
+  expect(maria.doubleTexts).toEqual({ me: 2, them: 1 });
+  expect(maria.busiest).toEqual({ day: "2026-03-06", count: 6, usual: 3 });
+  expect(maria.silence).toEqual({ days: 3, from: "2026-03-03", to: "2026-03-06", brokenBy: "you" });
+  expect(maria.wordsPerText).toEqual({ me: 1, them: 1 });
   expect(overview.reelsSent).toBe(1);
   expect(overview.reelsReceived).toBe(2);
   // The "Reacted ... to your message" notice is not a message.
-  expect(chats.find((c) => c.id === "nikos_2")!.total).toBe(2);
+  const nikos = chats.find((c) => c.id === "nikos_2")!;
+  expect(nikos.total).toBe(3);
+  expect(nikos.calls).toEqual({ count: 1, seconds: 125, longest: 125 });
 
   // A group gets stats too, with one row per person.
   const crew = chats.find((c) => c.id === "crew_3")!;
   expect(crew.isGroup).toBe(true);
   expect(crew.members.map((m) => [m.name, m.sent])).toEqual([["Dora", 2], ["Petros", 1], ["you", 1]]);
   expect(crew.members[0].starts).toBe(1);
+  expect(crew.topMessage).toEqual({ text: "who is coming", from: "Dora", reactions: 2 });
+
+  // A database from before call lengths were kept gets them on the next ingest.
+  db.exec("UPDATE messages SET call_seconds = NULL");
+  ingest([root], dbPath);
+  expect(buildWrapped(db, false).chats.find((c) => c.id === "nikos_2")!.calls.seconds).toBe(125);
 
   const anon = buildWrapped(db, true).chats;
   expect(anon.filter((c) => !c.isGroup).every((c) => c.them === "them")).toBe(true);
   expect(anon.find((c) => c.isGroup)!.members.map((m) => m.name)).toEqual(["person 1", "person 2", "you"]);
+  expect(anon.find((c) => c.isGroup)!.topMessage).toBe(null);
 
   const reels = buildReels(db, false);
   expect(reels[0].code).toBe("AAA");

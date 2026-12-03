@@ -4,14 +4,15 @@ import { getOwner } from "./ingest.ts";
 import { firstName, page } from "./page.ts";
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const CONVERSATION_GAP = 6 * HOUR; // a message after this much silence starts a new conversation
 const SPOKEN = new Set(["text", "reel", "share", "photo", "video", "audio", "call"]);
 
-export type Msg = { chat_id: string; sender: string; ts: number; content: string; kind: string };
-export type Reaction = { chat_id: string; actor: string; emoji: string };
+export type Msg = { id: number; chat_id: string; sender: string; ts: number; content: string; kind: string; call_seconds: number | null };
+export type Reaction = { chat_id: string; message_id: number; actor: string; emoji: string };
 type Side = { me: number; them: number };
 // One person's tallies in a chat. Group slides rank people by these.
-export type Member = { name: string; sent: number; starts: number; reels: number; reactions: number; emoji: string | null };
+export type Member = { name: string; sent: number; starts: number; ends: number; reels: number; reactions: number; emoji: string | null };
 
 export type ChatStats = {
   id: string;
@@ -31,6 +32,16 @@ export type ChatStats = {
   words: { word: string; count: number }[];
   reels: Side;
   reactions: { me: { count: number; top: string | null }; them: { count: number; top: string | null } };
+  ends: Side; // who sent the last message before each silence
+  leftOnRead: Side; // me: conversations you started that got no reply and no reaction
+  doubleTexts: Side; // texting again an hour or more after your own message, with no reply in between
+  night: Side; // messages sent between 00:00 and 05:00
+  wordsPerText: { me: number | null; them: number | null }; // median words in a text message
+  media: { photos: Side; videos: Side; voice: Side };
+  busiest: { day: string; count: number; usual: number } | null; // usual is the median for a day with any messages
+  silence: { days: number; from: string; to: string; brokenBy: string } | null; // null when under a day
+  calls: { count: number; seconds: number; longest: number }; // answered calls only
+  topMessage: { text: string; from: string; reactions: number } | null; // a text with 2+ reactions, so groups only
 };
 
 function pad(n: number): string {
@@ -104,11 +115,36 @@ export function chatStats(
 
   const members = new Map<string, Member>();
   const member = (sender: string): Member => {
-    if (!members.has(sender)) members.set(sender, { name: label(sender), sent: 0, starts: 0, reels: 0, reactions: 0, emoji: null });
+    if (!members.has(sender)) members.set(sender, { name: label(sender), sent: 0, starts: 0, ends: 0, reels: 0, reactions: 0, emoji: null });
     return members.get(sender)!;
   };
   // The message that opened the current conversation, until the other side answers it.
   let opener: Msg | null = null;
+  // Who opened the current conversation, and whether anyone else has replied or reacted in it yet.
+  let starter: string | null = null;
+  let answered = false;
+
+  // Reactions per message, and the messages someone other than their sender reacted to.
+  const senderOf = new Map<number, string>();
+  for (const m of spoken) senderOf.set(m.id, m.sender);
+  const reactionCount = new Map<number, number>();
+  const acknowledged = new Set<number>();
+  for (const r of reactions) {
+    reactionCount.set(r.message_id, (reactionCount.get(r.message_id) ?? 0) + 1);
+    if (senderOf.get(r.message_id) !== r.actor) acknowledged.add(r.message_id);
+  }
+
+  const ends = { me: 0, them: 0 };
+  const leftOnRead = { me: 0, them: 0 };
+  const doubleTexts = { me: 0, them: 0 };
+  const night = { me: 0, them: 0 };
+  const lengths: { me: number[]; them: number[] } = { me: [], them: [] };
+  const media = { photos: { me: 0, them: 0 }, videos: { me: 0, them: 0 }, voice: { me: 0, them: 0 } };
+  const perDay = new Map<string, number>();
+  const calls = { count: 0, seconds: 0, longest: 0 };
+  let longestGap = 0;
+  let silence: ChatStats["silence"] = null;
+  let topMessage: ChatStats["topMessage"] = null;
 
   const sent = { me: 0, them: 0 };
   const starts = { me: 0, them: 0 };
@@ -126,22 +162,58 @@ export function chatStats(
       reels[who]++;
       member(m.sender).reels++;
     }
-    hours[new Date(m.ts).getHours()]++;
+    if (m.kind === "photo") media.photos[who]++;
+    if (m.kind === "video") media.videos[who]++;
+    if (m.kind === "audio") media.voice[who]++;
+    if (m.kind === "text") lengths[who].push(m.content.split(/\s+/).filter(Boolean).length);
+    if (m.kind === "call" && m.call_seconds) {
+      calls.count++;
+      calls.seconds += m.call_seconds;
+      calls.longest = Math.max(calls.longest, m.call_seconds);
+    }
+    const stars = reactionCount.get(m.id) ?? 0;
+    if (m.kind === "text" && stars >= 2 && stars > (topMessage ? topMessage.reactions : 0)) {
+      const text = m.content.length > 140 ? m.content.slice(0, 139) + "…" : m.content;
+      topMessage = { text, from: label(m.sender), reactions: stars };
+    }
+    const hour = new Date(m.ts).getHours();
+    hours[hour]++;
+    if (hour < 5) night[who]++;
+    perDay.set(dayKey(m.ts), (perDay.get(dayKey(m.ts)) ?? 0) + 1);
     const month = dayKey(m.ts).slice(0, 7);
     if (!months.has(month)) months.set(month, { month, me: 0, them: 0 });
     months.get(month)![who]++;
 
     const previous = spoken[i - 1];
+    if (previous && m.ts - previous.ts > longestGap) {
+      longestGap = m.ts - previous.ts;
+      silence = { days: Math.floor(longestGap / DAY), from: dayKey(previous.ts), to: dayKey(m.ts), brokenBy: label(m.sender) };
+    }
+    if (previous && previous.sender === m.sender && m.ts - previous.ts >= HOUR) doubleTexts[who]++;
     if (!previous || m.ts - previous.ts >= CONVERSATION_GAP) {
+      if (previous) {
+        // The conversation before this one is over: someone had the last word, and maybe nobody answered.
+        ends[side(previous.sender)]++;
+        member(previous.sender).ends++;
+        if (starter !== null && !answered) leftOnRead[side(starter)]++;
+      }
       starts[who]++;
       member(m.sender).starts++;
       opener = m;
+      starter = m.sender;
+      answered = false;
     } else if (opener && side(opener.sender) !== who) {
       // Reply time is how long an opening message waited for its first answer.
       // Quick back-and-forth inside a conversation does not count.
       lags[who].push((m.ts - opener.ts) / 60000);
       opener = null;
     }
+    if (m.sender !== starter || acknowledged.has(m.id)) answered = true;
+  }
+  if (longestGap < DAY) silence = null;
+  let busiest: ChatStats["busiest"] = null;
+  for (const [day, count] of perDay) {
+    if (busiest === null || count > busiest.count) busiest = { day, count, usual: Math.round(median([...perDay.values()])!) };
   }
 
   const emojisBy = new Map<string, string[]>();
@@ -178,6 +250,16 @@ export function chatStats(
       me: { count: mine.length, top: topEmoji(mine) },
       them: { count: theirs.length, top: topEmoji(theirs) },
     },
+    ends,
+    leftOnRead,
+    doubleTexts,
+    night,
+    wordsPerText: { me: round(median(lengths.me)), them: round(median(lengths.them)) },
+    media,
+    busiest,
+    silence,
+    calls,
+    topMessage,
   };
 }
 
@@ -225,9 +307,9 @@ export function buildWrapped(db: DatabaseSync, anon: boolean): { overview: Overv
     is_group: number;
     participants: string;
   }[];
-  const messages = db.prepare("SELECT chat_id, sender, ts, content, kind FROM messages ORDER BY chat_id, ts").all() as Msg[];
+  const messages = db.prepare("SELECT id, chat_id, sender, ts, content, kind, call_seconds FROM messages ORDER BY chat_id, ts").all() as Msg[];
   const reactions = db
-    .prepare("SELECT m.chat_id AS chat_id, r.actor AS actor, r.emoji AS emoji FROM reactions r JOIN messages m ON m.id = r.message_id")
+    .prepare("SELECT m.chat_id AS chat_id, r.message_id AS message_id, r.actor AS actor, r.emoji AS emoji FROM reactions r JOIN messages m ON m.id = r.message_id")
     .all() as Reaction[];
 
   const byChat = new Map<string, Msg[]>();
@@ -280,7 +362,9 @@ export function buildWrapped(db: DatabaseSync, anon: boolean): { overview: Overv
       return labels.get(sender)!;
     };
     const them = isGroup ? title : label(other);
-    stats.push(chatStats(chat.id, them, isGroup, owner, label, chatMessages, reactionsByChat.get(chat.id) ?? [], words.get(chat.id) ?? []));
+    const one = chatStats(chat.id, them, isGroup, owner, label, chatMessages, reactionsByChat.get(chat.id) ?? [], words.get(chat.id) ?? []);
+    if (anon) one.topMessage = null; // an anonymous card should not quote anyone
+    stats.push(one);
   }
   overview.list.sort((a, b) => b.total - a.total);
   stats.sort((a, b) => b.total - a.total);
@@ -319,6 +403,7 @@ const fmt = (n) => n.toLocaleString("en-US");
 const monthName = (key) => key ? new Date(key + "T12:00").toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "";
 const monthLetter = (key) => new Date(key + "-15T12:00").toLocaleDateString("en-US", { month: "short" }).charAt(0);
 const dayName = (key) => key ? new Date(key + "T12:00").toLocaleDateString("en-US", { day: "numeric", month: "short" }) : "";
+const fullDay = (key) => new Date(key + "T12:00").toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
 function lag(minutes) {
   if (minutes === null) return "n/a";
   if (minutes < 1) return Math.round(minutes * 60) + " sec";
@@ -395,7 +480,7 @@ function emojiAt(ctx, emoji, y) {
 function split(ctx, title, top, bottom, sentence) {
   const total = top.value + bottom.value;
   let share = total > 0 ? top.value / total : 0.5;
-  share = Math.max(0.32, Math.min(0.6, share)); // both fields keep room for their number
+  share = Math.max(0.36, Math.min(0.56, share)); // both fields keep room for their number
   const cut = Math.round(H * share);
   const room = MAX - (top.emoji || bottom.emoji ? 260 : 0);
 
@@ -465,6 +550,23 @@ function slidesFor(c) {
   const slides = [];
   const months = c.months.slice(-12);
 
+  // Adds a split slide for a number each of you has: theirs on top, yours below.
+  // Skipped in a group and when both numbers are zero.
+  // colours are [top ground, top ink, bottom ground, bottom ink]. unit goes after each number.
+  function versus(title, colours, themLabel, meLabel, pair, sentence, unit) {
+    const them = pair.them || 0, me = pair.me || 0;
+    if (c.isGroup || them + me === 0) return;
+    slides.push((ctx) => {
+      split(
+        ctx,
+        title,
+        { ground: colours[0], ink: colours[1], label: themLabel, number: fmt(them) + unit, value: them },
+        { ground: colours[2], ink: colours[3], label: meLabel, number: fmt(me) + unit, value: me },
+        sentence,
+      );
+    });
+  }
+
   slides.push((ctx) => {
     plain(ctx, LIME, INK, monthName(c.since) + " to " + monthName(c.until));
     text(ctx, 110);
@@ -499,6 +601,12 @@ function slidesFor(c) {
     slides.push((ctx) => {
       board(ctx, INK, PAPER, LIME, "who starts", starters, capital(starters[0].name) + " broke the silence " + fmt(starters[0].value) + " times.");
     });
+    const enders = ranked(c, "ends");
+    if (enders.length > 0) {
+      slides.push((ctx) => {
+        board(ctx, LIME, INK, BLUE, "last word", enders, capital(enders[0].name) + " had the last word " + fmt(enders[0].value) + " times.");
+      });
+    }
   }
 
   const startTotal = c.starts.me + c.starts.them;
@@ -515,6 +623,17 @@ function slidesFor(c) {
       );
     });
   }
+
+  const endTotal = c.ends.me + c.ends.them;
+  versus(
+    "last word",
+    [LIME, INK, INK, PAPER],
+    c.them + " ends it",
+    "you end it",
+    c.ends,
+    Math.round(100 * Math.max(c.ends.me, c.ends.them) / endTotal) + "% of your conversations end with " + (c.ends.me >= c.ends.them ? "you" : c.them) + ".",
+    "",
+  );
 
   if (!c.isGroup && (c.replyMinutes.me !== null || c.replyMinutes.them !== null)) {
     slides.push((ctx) => {
@@ -540,6 +659,25 @@ function slidesFor(c) {
     });
   }
 
+  versus(
+    "left on read",
+    [ORANGE, INK, PAPER, INK],
+    c.them + " got no answer",
+    "you got no answer",
+    c.leftOnRead,
+    "Conversations one of you started that got no reply and no reaction.",
+    "",
+  );
+  versus(
+    "double texts",
+    [BLUE, PAPER, PINK, INK],
+    c.them + " texted again",
+    "you texted again",
+    c.doubleTexts,
+    "A second text, an hour or more after the first got no reply.",
+    "",
+  );
+
   slides.push((ctx) => {
     plain(ctx, INK, PAPER, "peak hour");
     ctx.fillStyle = LIME;
@@ -561,6 +699,19 @@ function slidesFor(c) {
     for (const hour of [0, 6, 12, 18]) ctx.fillText(String(hour).padStart(2, "0"), X + hour * column, base + 76);
   });
 
+  versus(
+    "after midnight",
+    [INK, PAPER, BLUE, PAPER],
+    c.them + "'s messages",
+    "your messages",
+    {
+      them: c.sent.them ? Math.round(100 * c.night.them / c.sent.them) : 0,
+      me: c.sent.me ? Math.round(100 * c.night.me / c.sent.me) : 0,
+    },
+    "The share each of you sends between midnight and 5am.",
+    "%",
+  );
+
   if (c.streak.days > 1) {
     slides.push((ctx) => {
       plain(ctx, ORANGE, INK, "longest streak");
@@ -579,6 +730,93 @@ function slidesFor(c) {
       }
     });
   }
+
+  if (c.busiest && c.busiest.count > c.busiest.usual) {
+    slides.push((ctx) => {
+      plain(ctx, PINK, INK, "busiest day");
+      fit(ctx, fmt(c.busiest.count), 400, MAX);
+      ctx.fillText(fmt(c.busiest.count), X - 12, 590);
+      display(ctx, 96);
+      ctx.fillText("messages", X, 730);
+      text(ctx, 60);
+      ctx.fillText("on " + fullDay(c.busiest.day), X, 820);
+      // Two bars on one scale: that day, and a usual one.
+      const rows = [
+        { label: "that day", value: c.busiest.count, color: INK, y: 1020 },
+        { label: "a usual day: " + fmt(c.busiest.usual), value: c.busiest.usual, color: PAPER, y: 1300 },
+      ];
+      for (const row of rows) {
+        ctx.fillStyle = INK;
+        text(ctx, 60);
+        ctx.fillText(row.label, X, row.y);
+        ctx.fillStyle = row.color;
+        ctx.fillRect(X, row.y + 40, Math.max(12, MAX * row.value / c.busiest.count), 110);
+      }
+    });
+  }
+
+  if (c.silence && c.silence.days >= 2) {
+    slides.push((ctx) => {
+      plain(ctx, INK, PAPER, "longest silence");
+      ctx.fillStyle = LIME;
+      fit(ctx, fmt(c.silence.days), 440, MAX);
+      ctx.fillText(fmt(c.silence.days), X - 14, 610);
+      ctx.fillStyle = PAPER;
+      display(ctx, 96);
+      ctx.fillText("days of nothing", X, 740);
+      text(ctx, 60);
+      ctx.fillText(fullDay(c.silence.from) + " to " + fullDay(c.silence.to), X, 830);
+      // The last message and the next one, with the quiet between them.
+      ctx.fillRect(X, 980, 150, 380);
+      ctx.fillRect(W - X - 150, 980, 150, 380);
+      ctx.fillStyle = "#5a574f";
+      ctx.fillRect(X + 174, 1150, MAX - 348, 40);
+      ctx.fillStyle = LIME;
+      const who = capital(c.silence.brokenBy) + " broke it.";
+      fit(ctx, who, 96, MAX);
+      ctx.fillText(who, X, 1560);
+    });
+  }
+
+  if (c.calls.count > 0) {
+    slides.push((ctx) => {
+      plain(ctx, BLUE, PAPER, "on call");
+      const total = lag(c.calls.seconds / 60);
+      ctx.fillStyle = LIME;
+      fit(ctx, total, 330, MAX);
+      ctx.fillText(total, X - 10, 560);
+      ctx.fillStyle = PAPER;
+      display(ctx, 96);
+      ctx.fillText("across " + fmt(c.calls.count) + (c.calls.count === 1 ? " call" : " calls"), X, 700);
+      // One bar for all the call time. The bright part is the longest call.
+      ctx.fillRect(X, 860, MAX, 200);
+      ctx.fillStyle = LIME;
+      ctx.fillRect(X, 860, Math.max(12, MAX * c.calls.longest / c.calls.seconds), 200);
+      ctx.fillStyle = PAPER;
+      text(ctx, 56);
+      wrap(ctx, "The bright part is the longest call: " + lag(c.calls.longest / 60) + ".", X, H - 290, MAX, 70);
+    });
+  }
+
+  if (c.topMessage) {
+    slides.push((ctx) => {
+      plain(ctx, LIME, INK, "most reacted");
+      text(ctx, 84);
+      const y = wrap(ctx, "“" + c.topMessage.text + "”", X, 380, MAX, 104);
+      display(ctx, 64);
+      ctx.fillText(capital(c.topMessage.from) + ", " + fmt(c.topMessage.reactions) + " reactions", X, y + 40);
+    });
+  }
+
+  versus(
+    "message length",
+    [PAPER, INK, PINK, INK],
+    c.them + " writes",
+    "you write",
+    c.wordsPerText,
+    "Words in a typical text from each of you.",
+    "",
+  );
 
   if (c.words.length > 0) {
     slides.push((ctx) => {
@@ -634,6 +872,40 @@ function slidesFor(c) {
         { ground: BLUE, ink: PAPER, label: "you sent", number: fmt(c.reels.me), value: c.reels.me },
         line,
       );
+    });
+  }
+
+  const mix = [
+    { label: "photos", pair: c.media.photos },
+    { label: "voice notes", pair: c.media.voice },
+    { label: "videos", pair: c.media.videos },
+  ].filter((row) => row.pair.me + row.pair.them > 0);
+  if (mix.length > 0) {
+    slides.push((ctx) => {
+      plain(ctx, PAPER, INK, "also sent");
+      // Each kind gets two bars on one scale: theirs in pink, yours in black.
+      const most = Math.max(...mix.map((row) => Math.max(row.pair.me, row.pair.them)));
+      mix.forEach((row, i) => {
+        const y = 280 + i * 430;
+        ctx.fillStyle = INK;
+        display(ctx, 96);
+        ctx.fillText(row.label, X, y + 80);
+        const bars = [
+          { value: row.pair.them, color: PINK, top: y + 130 },
+          { value: row.pair.me, color: INK, top: y + 240 },
+        ];
+        for (const bar of bars) {
+          const width = Math.max(12, (MAX - 260) * bar.value / most);
+          ctx.fillStyle = bar.color;
+          ctx.fillRect(X, bar.top, width, 90);
+          ctx.fillStyle = INK;
+          display(ctx, 64);
+          ctx.fillText(fmt(bar.value), X + width + 20, bar.top + 68);
+        }
+      });
+      ctx.fillStyle = INK;
+      text(ctx, 56);
+      wrap(ctx, "Pink is " + c.them + ", black is you.", X, H - 290, MAX, 70);
     });
   }
 

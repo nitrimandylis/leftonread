@@ -24,9 +24,13 @@ List every chat with its message count, largest first.
 .TP
 .B wrapped
 Write a per-chat Wrapped: who texts first, reply time each way, peak hour,
-longest streak, words only the two of you use, reel balance, reactions.
+longest streak, words only the two of you use, reel balance, reactions,
+who has the last word, who gets left on read, double texts, messages after
+midnight, busiest day, longest silence, call time, message length and media.
+Call time needs an ingest made with 0.4.0 or later: run ingest again.
 A group chat ranks its members instead: who talks most, who starts,
-who sends the most reels and reactions.
+who has the last word, who sends the most reels and reactions, and the
+most reacted message.
 Each slide is a 9:16 image with a Save PNG button.
 .TP
 .B reels
@@ -99,7 +103,9 @@ Show the version.
 .B wrapped
 {path, overview, chats} or, with \-\-chat, {path, chat}.
 A chat is {id, them, isGroup, members, since, until, total, sent, starts,
-replyMinutes, peakHour, hours, months, streak, words, reels, reactions}.
+replyMinutes, peakHour, hours, months, streak, words, reels, reactions,
+ends, leftOnRead, doubleTexts, night, wordsPerText, media, busiest, silence,
+calls, topMessage}.
 In a group, them is the title and the "them" side of each count is
 everyone else.
 members holds {name, sent, starts, reels, reactions, emoji} per person.
