@@ -17,7 +17,9 @@
 
 ![leftonread](.github/assets/leftonread.png)
 
-**[▶ watch the 22-second demo](.github/assets/demo.mp4)**
+[![22-second demo](.github/assets/demo.gif)](.github/assets/demo.mp4)
+
+*click the demo for the version with sound*
 
 </div>
 
