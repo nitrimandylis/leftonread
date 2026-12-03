@@ -53,7 +53,7 @@ Read 3 files: 15,715 new messages.
 | 11 | **taste map** | each person's top creators, how many of a friend's creators you send too, and who got whom into a creator (they sent it to you before you ever sent it, and you went on to send it) |
 | 12 | **backlog** | reels and saved posts sorted into to cook, to go, to do, to buy, to train, to learn. Keyword rules in English and Greek first, memes skipped; `--llm` lets Claude sort the rest through `claude -p`, 100 captions a call, cached so it runs once |
 
-Each Wrapped slide is a 1080×1920 canvas with a Save PNG button, drawn as a piece of the thread: their side on the left, yours on the right, bubble width carrying the number. The colour comes from the hour the chat peaks, so a 2am friendship is near black and an afternoon one is yellow. `--anon` swaps every other name for "them" before you post one.
+Each Wrapped slide is a 1080×1920 canvas with a Save PNG button, and every slide reads the same picture: an actogram of the chat, days running down and the 24 hours across, one mark per message at the minute it was sent, your ink and theirs. The ground comes from the hour the chat peaks, so a 2am friendship is near black and an afternoon one is yellow. `--anon` swaps every other name for "them" before you post one.
 
 ## 🚀 Run it
 

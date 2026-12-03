@@ -220,13 +220,13 @@ const LABELS: Record<Category, string> = {
 };
 
 const CSS = `
-.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 8px; }
-.tabs button { font: inherit; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); cursor: pointer; }
-.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; margin: 24px 0 8px; }
+.tabs button { margin: 0 -1px -1px 0; }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 36px 24px; margin-top: 24px; }
+.card { border-top: 2px solid var(--ink); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .card .caption { margin: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.card .meta { font-size: 13px; }
+.card .meta { font: 12px/1.5 var(--mono); }
 .embed { min-height: 120px; }
 .embed blockquote { margin: 0 !important; min-width: 0 !important; width: 100% !important; }
 `;

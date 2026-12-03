@@ -115,14 +115,15 @@ export function buildReels(db: DatabaseSync, anon: boolean): Reel[] {
 
 const CSS = `
 .search { position: sticky; top: 0; background: var(--bg); padding: 12px 0; z-index: 2; }
-.search input { width: 100%; font: inherit; font-size: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
-.count { margin: 8px 0 0; font-size: 14px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.card header { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
-.card .rank { font-weight: 800; color: var(--accent); }
+.search input { width: 100%; font: 20px var(--mono); padding: 12px 0; border: none; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); outline: none; }
+.search input:focus { border-bottom-width: 4px; }
+.count { margin: 8px 0 0; font: 12px var(--mono); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 36px 24px; margin-top: 24px; }
+.card { border-top: 2px solid var(--ink); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 13px var(--mono); }
+.card .rank { font: 800 44px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: -0.04em; }
 .card .caption { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.card .meta { font-size: 13px; }
+.card .meta { font: 12px/1.5 var(--mono); }
 .embed { min-height: 120px; }
 .embed blockquote { margin: 0 !important; min-width: 0 !important; width: 100% !important; }
 #more { height: 1px; }
@@ -144,7 +145,7 @@ DATA.reels.forEach((r, i) => {
 function card(r) {
   const node = el("article", "card");
   const header = el("header");
-  header.append(el("span", "rank", "#" + r.rank), el("span", "muted", "@" + (r.creator || "unknown")));
+  header.append(el("span", "rank", String(r.rank)), el("span", "muted", "@" + (r.creator || "unknown")));
   node.append(header);
   if (r.caption) node.append(el("p", "caption", r.caption));
   const bits = [r.from + " sent it in " + r.chats[0], r.month];

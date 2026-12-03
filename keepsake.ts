@@ -185,34 +185,34 @@ export function buildKeepsake(db: DatabaseSync, chatId: string, anon: boolean, m
 
 const CSS = `
 .toolbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
-.toolbar button { font: inherit; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
-.toolbar .primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.toolbar .muted { margin-left: auto; font-size: 14px; }
+.toolbar .primary { background: var(--ink); color: var(--bg); }
+.toolbar .muted { margin-left: auto; font: 12px var(--mono); }
 .cover { padding: 48px 0 24px; }
-.cover input { font: inherit; font-size: 44px; font-weight: 800; letter-spacing: -0.02em; border: none; background: transparent; color: var(--ink); width: 100%; padding: 0; }
+.cover input { font: inherit; font-size: clamp(44px, 8vw, 88px); font-weight: 800; letter-spacing: -0.045em; border: none; background: transparent; color: var(--ink); width: 100%; padding: 0; }
 .chapter { margin-top: 40px; }
 .chapter > header { display: flex; align-items: center; gap: 8px; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
-.chapter > header h2 { margin: 0; flex: 1; font-size: 26px; }
-.chapter > header button { font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; padding: 2px 10px; }
-.moment { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 14px; break-inside: avoid; }
+.chapter > header h2 { margin: 0; flex: 1; font-size: 28px; letter-spacing: -0.03em; }
+.chapter > header button { padding: 5px 10px; }
+.moment { border-bottom: 1px solid var(--line); padding: 18px 0 20px; break-inside: avoid; }
 .moment.dropped { opacity: 0.35; }
 .moment h3 { margin: 0; font-size: 18px; }
-.moment .note { font-size: 13px; }
-.moment label { float: right; font-size: 14px; cursor: pointer; }
-.moment img { display: block; max-width: 100%; max-height: 420px; margin: 12px auto 0; border-radius: 6px; }
+.moment .note { font: 12px var(--mono); margin-top: 2px; }
+.moment label { float: right; font: 12px var(--mono); cursor: pointer; }
+.moment img { display: block; max-width: 100%; max-height: 420px; margin: 12px 0 0; }
 .line { margin: 6px 0 0; overflow-wrap: anywhere; }
 .line b { margin-right: 6px; }
-.moment textarea { width: 100%; margin-top: 10px; font: inherit; font-style: italic; padding: 8px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--ink); resize: vertical; }
+.line .muted { font: 12px var(--mono); }
+.moment textarea { width: 100%; margin-top: 12px; font: inherit; font-style: italic; padding: 6px 0; border: none; border-bottom: 1px dashed var(--ink); border-radius: 0; background: transparent; color: var(--ink); resize: vertical; }
 .caption-print { display: none; font-style: italic; margin: 10px 0 0; }
 @page { size: A5; margin: 14mm 12mm; }
 @media print {
-  :root { --bg: #fff; --ink: #111; --card: #fff; --line: #ddd; --muted: #666; }
+  :root { --bg: #fff; --ink: #111; --line: #ddd; --muted: #666; }
   main { padding: 0; max-width: none; }
   .toolbar, .chapter > header button, .moment label, .moment textarea, .moment.dropped, .chapter.empty { display: none !important; }
   .caption-print { display: block; }
   .cover { height: 170mm; display: flex; flex-direction: column; justify-content: flex-end; padding: 0; }
   .chapter { break-before: page; margin-top: 0; }
-  .moment { border: none; border-radius: 0; padding: 0; margin-top: 10mm; }
+  .moment { border: none; padding: 0; margin-top: 10mm; }
   .moment img { max-height: 120mm; }
 }
 `;

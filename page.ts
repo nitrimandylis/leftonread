@@ -50,15 +50,18 @@ export function page(title: string, css: string, data: unknown, script: string, 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <style>
-:root { --bg: #f2f2f7; --ink: #111114; --muted: #6c6c73; --line: #d8d8de; --card: #ffffff; --accent: #ff5a36; }
+/* Two inks on a plain ground: --ink is you and the text, --them is everyone else. Data is set in mono. */
+:root { --bg: #ffffff; --ink: #0b0b0b; --muted: #5c5c5c; --line: #cfcfcf; --them: #1626c9; --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #000000; --ink: #f2f2f7; --muted: #8e8e93; --line: #2c2c2e; --card: #1c1c1e; --accent: #ff6a4d; }
+  :root { --bg: #0c0c0e; --ink: #f4f4f4; --muted: #9a9a9a; --line: #3a3a3a; --them: #ffd400; }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
 a { color: inherit; }
-main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 80px; }
-h1 { font-size: 40px; letter-spacing: -0.02em; margin: 8px 0 4px; }
+main { max-width: 1100px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: clamp(44px, 8vw, 88px); font-weight: 800; line-height: 0.95; letter-spacing: -0.045em; margin: 12px 0 8px; }
+button { font: 13px/1 var(--mono); padding: 9px 12px; border: 1px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; }
+button:hover { background: var(--ink); color: var(--bg); }
 .muted { color: var(--muted); }
 ${css}
 </style>

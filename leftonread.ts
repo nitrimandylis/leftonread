@@ -154,7 +154,7 @@ export function main(argv: string[]): void {
     }
 
     if (command === "wrapped") {
-      const { overview, chats } = buildWrapped(db, values.anon === true);
+      const { overview, chats, plots, epoch } = buildWrapped(db, values.anon === true);
       let initial = null;
       if (values.chat !== undefined) {
         const wanted = values.chat.toLowerCase();
@@ -165,7 +165,7 @@ export function main(argv: string[]): void {
         initial = chats.find((c) => c.id === match.id) ?? null;
       }
       const path = resolve(values.out ?? join(DATA_DIR, "wrapped.html"));
-      save(path, wrappedHtml({ overview, chats, initial: initial ? initial.id : null }));
+      save(path, wrappedHtml({ overview, chats, plots, epoch, initial: initial ? initial.id : null }));
       if (json) {
         console.log(JSON.stringify(initial ? { path, chat: initial } : { path, overview, chats }));
       } else {

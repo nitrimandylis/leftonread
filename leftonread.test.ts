@@ -83,13 +83,16 @@ test("ingest, wrapped and reels on a synthetic export", () => {
   expect(ingest([root], dbPath).added).toBe(0);
 
   const db = openDb(dbPath);
-  const { overview, chats } = buildWrapped(db, false);
+  const { overview, chats, plots } = buildWrapped(db, false);
   const maria = chats.find((c) => c.id === "maria_1")!;
   expect(maria.them).toBe("Maria");
   expect(maria.sent).toEqual({ me: 5, them: 8 });
   expect(maria.starts).toEqual({ me: 3, them: 1 }); // day 1 you, day 2 Maria, day 3 you, day 6 you
   expect(maria.replyMinutes.them).toBe(2);
   expect(maria.streak.days).toBe(3);
+  // One mark per message; flag 2 (a conversation start) is set on four of them.
+  expect(plots.maria_1.marks.length).toBe(13);
+  expect(plots.maria_1.marks.filter((code) => Math.floor((code % 8) / 2) % 2 === 1).length).toBe(4);
   expect(maria.words.map((w) => w.word)).toContain("blorp");
   expect(maria.reels).toEqual({ me: 1, them: 0 });
   expect(maria.reactions.them).toEqual({ count: 1, top: "😂" });
