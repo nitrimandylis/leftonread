@@ -161,7 +161,7 @@ export function main(argv: string[]): void {
         // Match on the real names even with --anon, then show the anonymised card.
         const real = values.anon ? buildWrapped(db, false).chats : chats;
         const match = real.find((c) => c.them.toLowerCase().includes(wanted));
-        if (!match) throw new UsageError(`no one-to-one chat matches "${values.chat}". Run lor chats.`);
+        if (!match) throw new UsageError(`no chat matches "${values.chat}". Run lor chats.`);
         initial = chats.find((c) => c.id === match.id) ?? null;
       }
       const path = resolve(values.out ?? join(DATA_DIR, "wrapped.html"));
@@ -171,7 +171,7 @@ export function main(argv: string[]): void {
       } else {
         const top = chats[0];
         console.log(`${overview.messages.toLocaleString("en-US")} messages across ${overview.chats} chats.`);
-        if (initial) console.log(`You & ${initial.them}: ${initial.total.toLocaleString("en-US")} messages, longest streak ${initial.streak.days} days.`);
+        if (initial) console.log(`${initial.isGroup ? initial.them : "You & " + initial.them}: ${initial.total.toLocaleString("en-US")} messages, longest streak ${initial.streak.days} days.`);
         else if (top) console.log(`Top chat: ${top.them}, ${top.total.toLocaleString("en-US")} messages.`);
         console.log(path);
       }

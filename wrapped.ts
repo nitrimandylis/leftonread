@@ -5,16 +5,19 @@ import { firstName, page } from "./page.ts";
 
 const HOUR = 60 * 60 * 1000;
 const CONVERSATION_GAP = 6 * HOUR; // a message after this much silence starts a new conversation
-const REPLY_WINDOW = 12 * HOUR; // slower than this is not a reply
 const SPOKEN = new Set(["text", "reel", "share", "photo", "video", "audio", "call"]);
 
 export type Msg = { chat_id: string; sender: string; ts: number; content: string; kind: string };
 export type Reaction = { chat_id: string; actor: string; emoji: string };
 type Side = { me: number; them: number };
+// One person's tallies in a chat. Group slides rank people by these.
+export type Member = { name: string; sent: number; starts: number; reels: number; reactions: number; emoji: string | null };
 
 export type ChatStats = {
   id: string;
-  them: string;
+  them: string; // the other person's first name, or the group's title
+  isGroup: boolean;
+  members: Member[]; // busiest first, you included as "you"
   since: string;
   until: string;
   total: number;
@@ -84,17 +87,28 @@ export function tokenize(text: string): string[] {
   return words.filter((w) => w.length >= 3 && !/^\d+$/.test(w));
 }
 
-// messages must be one chat's, sorted by time.
+// messages must be one chat's, sorted by time. label turns a sender's full name into the name shown.
+// In a group, "them" means everyone who is not you.
 export function chatStats(
   id: string,
   them: string,
+  isGroup: boolean,
   owner: string,
+  label: (sender: string) => string,
   messages: Msg[],
   reactions: Reaction[],
   words: { word: string; count: number }[],
 ): ChatStats {
   const side = (sender: string): "me" | "them" => (sender === owner ? "me" : "them");
   const spoken = messages.filter((m) => SPOKEN.has(m.kind));
+
+  const members = new Map<string, Member>();
+  const member = (sender: string): Member => {
+    if (!members.has(sender)) members.set(sender, { name: label(sender), sent: 0, starts: 0, reels: 0, reactions: 0, emoji: null });
+    return members.get(sender)!;
+  };
+  // The message that opened the current conversation, until the other side answers it.
+  let opener: Msg | null = null;
 
   const sent = { me: 0, them: 0 };
   const starts = { me: 0, them: 0 };
@@ -107,7 +121,11 @@ export function chatStats(
     const m = spoken[i];
     const who = side(m.sender);
     sent[who]++;
-    if (m.kind === "reel") reels[who]++;
+    member(m.sender).sent++;
+    if (m.kind === "reel") {
+      reels[who]++;
+      member(m.sender).reels++;
+    }
     hours[new Date(m.ts).getHours()]++;
     const month = dayKey(m.ts).slice(0, 7);
     if (!months.has(month)) months.set(month, { month, me: 0, them: 0 });
@@ -116,10 +134,23 @@ export function chatStats(
     const previous = spoken[i - 1];
     if (!previous || m.ts - previous.ts >= CONVERSATION_GAP) {
       starts[who]++;
-    } else if (side(previous.sender) !== who && m.ts - previous.ts < REPLY_WINDOW) {
-      lags[who].push((m.ts - previous.ts) / 60000);
+      member(m.sender).starts++;
+      opener = m;
+    } else if (opener && side(opener.sender) !== who) {
+      // Reply time is how long an opening message waited for its first answer.
+      // Quick back-and-forth inside a conversation does not count.
+      lags[who].push((m.ts - opener.ts) / 60000);
+      opener = null;
     }
   }
+
+  const emojisBy = new Map<string, string[]>();
+  for (const r of reactions) {
+    member(r.actor).reactions++;
+    if (!emojisBy.has(r.actor)) emojisBy.set(r.actor, []);
+    emojisBy.get(r.actor)!.push(r.emoji);
+  }
+  for (const [actor, emojis] of emojisBy) member(actor).emoji = topEmoji(emojis);
 
   const peakHour = hours.indexOf(Math.max(...hours));
   const round = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
@@ -129,6 +160,8 @@ export function chatStats(
   return {
     id,
     them,
+    isGroup,
+    members: [...members.values()].sort((a, b) => b.sent - a.sent),
     since: spoken.length ? dayKey(spoken[0].ts) : "",
     until: spoken.length ? dayKey(spoken[spoken.length - 1].ts) : "",
     total: spoken.length,
@@ -148,7 +181,8 @@ export function chatStats(
   };
 }
 
-// Words this chat uses at least 5 times that appear almost nowhere else in the export.
+// Words this chat uses at least 5 times that the rest of the export uses at most twice.
+// A share of uses is not enough: a chat that holds half the export would "own" ordinary words.
 export function wordsOnlyHere(textByChat: Map<string, string[]>): Map<string, { word: string; count: number }[]> {
   const perChat = new Map<string, Map<string, number>>();
   const global = new Map<string, number>();
@@ -166,7 +200,8 @@ export function wordsOnlyHere(textByChat: Map<string, string[]>): Map<string, { 
   for (const [chat, counts] of perChat) {
     const words: { word: string; count: number }[] = [];
     for (const [word, count] of counts) {
-      if (count >= 5 && count / global.get(word)! >= 0.9) words.push({ word, count });
+      const elsewhere = global.get(word)! - count;
+      if (count >= 5 && elsewhere <= 2) words.push({ word, count });
     }
     words.sort((a, b) => b.count - a.count);
     result.set(chat, words.slice(0, 8));
@@ -234,10 +269,18 @@ export function buildWrapped(db: DatabaseSync, anon: boolean): { overview: Overv
     const mine = spoken.filter((m) => m.sender === owner).length;
     overview.list.push({ id: chat.id, title, isGroup, total: spoken.length, mine });
 
-    if (!isGroup) {
-      const them = anon ? "them" : firstName(other);
-      stats.push(chatStats(chat.id, them, owner, chatMessages, reactionsByChat.get(chat.id) ?? [], words.get(chat.id) ?? []));
-    }
+    // The name each sender is shown under: "you", a first name, or a stand-in with --anon.
+    const labels = new Map<string, string>();
+    const label = (sender: string): string => {
+      if (sender === owner) return "you";
+      if (!labels.has(sender)) {
+        const stand = isGroup ? `person ${labels.size + 1}` : "them";
+        labels.set(sender, anon ? stand : firstName(sender));
+      }
+      return labels.get(sender)!;
+    };
+    const them = isGroup ? title : label(other);
+    stats.push(chatStats(chat.id, them, isGroup, owner, label, chatMessages, reactionsByChat.get(chat.id) ?? [], words.get(chat.id) ?? []));
   }
   overview.list.sort((a, b) => b.total - a.total);
   stats.sort((a, b) => b.total - a.total);
@@ -331,10 +374,15 @@ function footer(ctx) {
   ctx.fillText("leftonread", X, H - 84);
 }
 
+// A plain symbol like "❤" draws as a text glyph; adding U+FE0F asks for the colour emoji.
+function colour(emoji) {
+  if (emoji.length === 1 && emoji.charCodeAt(0) >= 0x2600 && emoji.charCodeAt(0) <= 0x27bf) return emoji + String.fromCharCode(0xfe0f);
+  return emoji;
+}
+
 function emojiAt(ctx, emoji, y) {
   if (!emoji) return;
-  // A plain symbol like "❤" draws as a text glyph; ask for the colour emoji.
-  if (emoji.length === 1 && emoji.charCodeAt(0) >= 0x2600 && emoji.charCodeAt(0) <= 0x27bf) emoji += "️";
+  emoji = colour(emoji);
   ctx.font = "200px " + TEXT;
   ctx.textAlign = "right";
   ctx.fillText(emoji, W - X, y);
@@ -383,14 +431,44 @@ function plain(ctx, ground, ink, title) {
   footer(ctx);
 }
 
+// A group slide: up to six people ranked by one number, each with a bar. Your row gets the loud colour.
+// rows are { name, value, emoji }, biggest first.
+function board(ctx, ground, ink, loud, title, rows, sentence) {
+  plain(ctx, ground, ink, title);
+  const most = Math.max(1, rows[0].value);
+  rows.forEach((row, i) => {
+    const y = 260 + i * 205;
+    ctx.fillStyle = ink;
+    fit(ctx, row.name, 76, MAX - 400);
+    ctx.fillText(row.name, X, y + 70);
+    display(ctx, 76);
+    ctx.textAlign = "right";
+    ctx.fillText(fmt(row.value) + (row.emoji ? " " + colour(row.emoji) : ""), W - X, y + 70);
+    ctx.textAlign = "left";
+    ctx.fillStyle = row.name === "you" ? loud : ink;
+    ctx.fillRect(X, y + 100, Math.max(12, MAX * row.value / most), 56);
+  });
+  ctx.fillStyle = ink;
+  text(ctx, 56);
+  wrap(ctx, sentence, X, H - 290, MAX, 70);
+}
+
+// The six people with the most of one tally (sent, starts, reels or reactions).
+function ranked(c, tally) {
+  const rows = c.members.filter((m) => m[tally] > 0).map((m) => ({ name: m.name, value: m[tally], emoji: null }));
+  rows.sort((a, b) => b.value - a.value);
+  return rows.slice(0, 6);
+}
+const capital = (name) => (name === "you" ? "You" : name);
+
 function slidesFor(c) {
   const slides = [];
   const months = c.months.slice(-12);
 
   slides.push((ctx) => {
-    plain(ctx, LIME, INK, "a year of DMs");
+    plain(ctx, LIME, INK, monthName(c.since) + " to " + monthName(c.until));
     text(ctx, 110);
-    ctx.fillText("you &", X, 400);
+    if (!c.isGroup) ctx.fillText("you &", X, 400);
     const size = fit(ctx, c.them, 300, MAX);
     ctx.fillText(c.them, X - 8, 420 + size * 0.85);
     const y = 420 + size + 130;
@@ -411,8 +489,20 @@ function slidesFor(c) {
     ctx.textAlign = "left";
   });
 
+  if (c.isGroup) {
+    const talkers = ranked(c, "sent");
+    slides.push((ctx) => {
+      const pct = Math.round(100 * talkers[0].value / c.total);
+      board(ctx, PINK, INK, PAPER, "who talks most", talkers, capital(talkers[0].name) + " sent " + pct + "% of the messages.");
+    });
+    const starters = ranked(c, "starts");
+    slides.push((ctx) => {
+      board(ctx, INK, PAPER, LIME, "who starts", starters, capital(starters[0].name) + " broke the silence " + fmt(starters[0].value) + " times.");
+    });
+  }
+
   const startTotal = c.starts.me + c.starts.them;
-  if (startTotal > 0) {
+  if (!c.isGroup && startTotal > 0) {
     slides.push((ctx) => {
       const youMore = c.starts.me >= c.starts.them;
       const pct = Math.round(100 * Math.max(c.starts.me, c.starts.them) / startTotal);
@@ -426,7 +516,7 @@ function slidesFor(c) {
     });
   }
 
-  if (c.replyMinutes.me !== null || c.replyMinutes.them !== null) {
+  if (!c.isGroup && (c.replyMinutes.me !== null || c.replyMinutes.them !== null)) {
     slides.push((ctx) => {
       plain(ctx, BLUE, PAPER, "reply time");
       const slowest = Math.max(c.replyMinutes.me ?? 0, c.replyMinutes.them ?? 0, 0.01);
@@ -446,7 +536,7 @@ function slidesFor(c) {
       }
       ctx.fillStyle = PAPER;
       text(ctx, 56);
-      wrap(ctx, "The usual wait between a message and its reply.", X, H - 290, MAX, 70);
+      wrap(ctx, "How long a first message usually waits for an answer.", X, H - 290, MAX, 70);
     });
   }
 
@@ -457,7 +547,7 @@ function slidesFor(c) {
     ctx.fillText(String(c.peakHour).padStart(2, "0") + ":00", X - 10, 520);
     ctx.fillStyle = PAPER;
     text(ctx, 64);
-    ctx.fillText("is when you two text most.", X, 640);
+    ctx.fillText(c.isGroup ? "is when this chat is busiest." : "is when you two text most.", X, 640);
     // 24 bars, midnight on the left. The peak hour is the bright one.
     const most = Math.max(1, ...c.hours);
     const column = MAX / 24, base = 1560;
@@ -492,7 +582,7 @@ function slidesFor(c) {
 
   if (c.words.length > 0) {
     slides.push((ctx) => {
-      plain(ctx, PAPER, INK, "only you two say");
+      plain(ctx, PAPER, INK, c.isGroup ? "only this chat says" : "only you two say");
       // The more a word is said, the bigger it is set.
       const words = c.words.slice(0, 6);
       const most = words[0].count;
@@ -511,8 +601,26 @@ function slidesFor(c) {
       }
       ctx.fillStyle = INK;
       text(ctx, 56);
-      wrap(ctx, "Nobody else in your DMs uses these words.", X, H - 290, MAX, 70);
+      wrap(ctx, "Hardly anyone else in your DMs uses these words.", X, H - 290, MAX, 70);
     });
+  }
+
+  if (c.isGroup) {
+    const senders = ranked(c, "reels");
+    if (senders.length > 0) {
+      slides.push((ctx) => {
+        const total = c.reels.me + c.reels.them;
+        board(ctx, BLUE, PAPER, LIME, "reels", senders, capital(senders[0].name) + " sent " + fmt(senders[0].value) + " of the " + fmt(total) + " reels.");
+      });
+    }
+    const reactors = ranked(c, "reactions");
+    for (const row of reactors) row.emoji = c.members.find((m) => m.name === row.name).emoji;
+    if (reactors.length > 0) {
+      slides.push((ctx) => {
+        board(ctx, ORANGE, INK, PAPER, "reactions", reactors, "Reactions given, next to each person's favourite emoji.");
+      });
+    }
+    return slides;
   }
 
   if (c.reels.me + c.reels.them > 0) {
@@ -547,7 +655,7 @@ function showOverview() {
   root.replaceChildren();
   const o = DATA.overview;
   root.append(el("h1", "", fmt(o.messages) + " messages in " + fmt(o.chats) + " chats"));
-  root.append(el("p", "lede", "You sent " + fmt(o.reelsSent) + " reels and got " + fmt(o.reelsReceived) + " back. A longer bar is a busier chat. Open a one-to-one chat for its slides."));
+  root.append(el("p", "lede", "You sent " + fmt(o.reelsSent) + " reels and got " + fmt(o.reelsReceived) + " back. A longer bar is a busier chat. Open a chat for its slides."));
   const key = el("p", "key");
   const yours = el("span", "", "your messages"), theirs = el("span", "", "theirs");
   yours.prepend(el("i"));
@@ -557,16 +665,11 @@ function showOverview() {
 
   const list = el("ul", "chatlist");
   const max = o.list.length ? o.list[0].total : 1;
-  const hasWrapped = new Set(DATA.chats.map((c) => c.id));
   for (const chat of o.list) {
     const li = el("li");
-    if (hasWrapped.has(chat.id)) {
-      const a = el("a", "name", chat.title);
-      a.href = "#chat=" + encodeURIComponent(chat.id);
-      li.append(a);
-    } else {
-      li.append(el("span", "name", chat.title + (chat.isGroup ? " (group)" : "")));
-    }
+    const a = el("a", "name", chat.title + (chat.isGroup ? " (group)" : ""));
+    a.href = "#chat=" + encodeURIComponent(chat.id);
+    li.append(a);
     li.append(el("span", "n", fmt(chat.total)));
     const bar = el("div", "bar");
     bar.style.width = Math.max(1, 100 * chat.total / max) + "%";
@@ -583,7 +686,7 @@ function showChat(c) {
   root.replaceChildren();
   const back = el("a", "back", "← all chats");
   back.href = "#";
-  root.append(back, el("h1", "", "You & " + c.them));
+  root.append(back, el("h1", "", c.isGroup ? c.them : "You & " + c.them));
   root.append(el("p", "lede", fmt(c.total) + " messages, " + monthName(c.since) + " to " + monthName(c.until) + "."));
   const grid = el("div", "slides");
   slidesFor(c).forEach((draw, i) => {

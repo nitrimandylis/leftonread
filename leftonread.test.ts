@@ -4,11 +4,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fixMojibake, ingest, openDb, parseSaved } from "./ingest.ts";
-import { ruleCategory } from "./backlog.ts";
-import { introductions } from "./taste.ts";
-import { buildKeepsake } from "./keepsake.ts";
-import { buildWrapped, longestStreak } from "./wrapped.ts";
-import { buildReels, isLaugh } from "./reels.ts";
+import { backlogHtml, buildBacklog, ruleCategory } from "./backlog.ts";
+import { buildTaste, introductions, tasteHtml } from "./taste.ts";
+import { buildKeepsake, keepsakeHtml } from "./keepsake.ts";
+import { buildWrapped, longestStreak, wrappedHtml } from "./wrapped.ts";
+import { buildReels, isLaugh, reelsHtml } from "./reels.ts";
 
 // Meta's encoding: every UTF-8 byte written as its own character.
 function mojibake(s: string): string {
@@ -53,6 +53,13 @@ function fixture(): string {
     reel("Nikos K", T0 + 3 * DAY + 1000, "BBB", "boring reel"),
     { sender_name: "Alex Me", timestamp_ms: T0 + 3 * DAY + 2000, content: "Reacted 😂 to your message" },
   ]);
+  // Three participants make it a group.
+  writeChat(root, "crew_3", ["Alex Me", "Dora V", "Petros L"], [
+    { sender_name: "Dora V", timestamp_ms: T0 + 7 * DAY, content: "who is coming" },
+    { sender_name: "Petros L", timestamp_ms: T0 + 7 * DAY + 60000, content: "me" },
+    { sender_name: "Dora V", timestamp_ms: T0 + 7 * DAY + 120000, content: "ok" },
+    { sender_name: "Alex Me", timestamp_ms: T0 + 7 * DAY + 180000, content: "also me" },
+  ]);
   return root;
 }
 
@@ -77,7 +84,7 @@ test("ingest, wrapped and reels on a synthetic export", () => {
 
   const summary = ingest([root], dbPath);
   expect(summary.owner).toBe("Alex Me");
-  expect(summary.chats).toBe(2);
+  expect(summary.chats).toBe(3);
   expect(summary.reels).toBe(3);
   // A second ingest of the same export adds nothing.
   expect(ingest([root], dbPath).added).toBe(0);
@@ -88,7 +95,9 @@ test("ingest, wrapped and reels on a synthetic export", () => {
   expect(maria.them).toBe("Maria");
   expect(maria.sent).toEqual({ me: 5, them: 8 });
   expect(maria.starts).toEqual({ me: 3, them: 1 }); // day 1 you, day 2 Maria, day 3 you, day 6 you
-  expect(maria.replyMinutes.them).toBe(2);
+  // Maria answered two of your openers, after 2 minutes and after 1 second. You answered hers after 4 minutes.
+  expect(maria.replyMinutes.them).toBe(1);
+  expect(maria.replyMinutes.me).toBe(4);
   expect(maria.streak.days).toBe(3);
   expect(maria.words.map((w) => w.word)).toContain("blorp");
   expect(maria.reels).toEqual({ me: 1, them: 0 });
@@ -98,7 +107,15 @@ test("ingest, wrapped and reels on a synthetic export", () => {
   // The "Reacted ... to your message" notice is not a message.
   expect(chats.find((c) => c.id === "nikos_2")!.total).toBe(2);
 
-  expect(buildWrapped(db, true).chats.every((c) => c.them === "them")).toBe(true);
+  // A group gets stats too, with one row per person.
+  const crew = chats.find((c) => c.id === "crew_3")!;
+  expect(crew.isGroup).toBe(true);
+  expect(crew.members.map((m) => [m.name, m.sent])).toEqual([["Dora", 2], ["Petros", 1], ["you", 1]]);
+  expect(crew.members[0].starts).toBe(1);
+
+  const anon = buildWrapped(db, true).chats;
+  expect(anon.filter((c) => !c.isGroup).every((c) => c.them === "them")).toBe(true);
+  expect(anon.find((c) => c.isGroup)!.members.map((m) => m.name)).toEqual(["person 1", "person 2", "you"]);
 
   const reels = buildReels(db, false);
   expect(reels[0].code).toBe("AAA");
@@ -146,5 +163,57 @@ test("keepsake finds firsts, landed moments and inside jokes", () => {
   expect(chapter("firsts").moments.map((m) => m.title)).toEqual(["The very first message", "The first reel"]);
   expect(chapter("moments").moments[0].lines[0].text).toBe("sent a reel: cat falls off table 😂"); // 😂 reaction + HAHAHAHA
   expect(chapter("jokes").moments[0].title).toBe("“blorp” is born");
+  db.close();
+});
+
+// A stand-in for anything the browser gives a page: every property exists, every call works,
+// looping over it does nothing, and in arithmetic it counts as 0.
+function anything(): any {
+  return new Proxy(function () {}, {
+    get(_target, key) {
+      if (key === Symbol.toPrimitive) return () => 0;
+      if (key === Symbol.iterator) return () => [][Symbol.iterator]();
+      return anything();
+    },
+    apply: () => anything(),
+    construct: () => anything(),
+    set: () => true,
+  });
+}
+
+// Runs a generated page's script from top to bottom against the stand-in browser.
+// It cannot tell whether the page looks right. It does throw on a typo, a renamed function
+// or a field the page expects and the data does not have.
+function runPage(html: string, hash: string): void {
+  const data = /<script id="data" type="application\/json">(.*?)<\/script>/s.exec(html)![1];
+  const code = /<script>(.*)<\/script>/s.exec(html)![1];
+  const document = {
+    getElementById: (id: string) => (id === "data" ? { textContent: data } : anything()),
+    createElement: () => anything(),
+    body: anything(),
+  };
+  const localStorage = { getItem: () => null, setItem: () => {} };
+  const run = new Function("document", "window", "location", "localStorage", "IntersectionObserver", "URL", code);
+  run(document, anything(), { hash }, localStorage, anything(), anything());
+}
+
+test("every page's script runs without an error", () => {
+  const root = fixture();
+  const dbPath = join(root, "data.db");
+  ingest([root], dbPath);
+  const db = openDb(dbPath);
+
+  const wrapped = buildWrapped(db, false);
+  const html = wrappedHtml({ ...wrapped, initial: null });
+  runPage(html, ""); // the overview
+  for (const chat of wrapped.chats) runPage(html, "#chat=" + encodeURIComponent(chat.id)); // every slide of every chat
+
+  runPage(reelsHtml(buildReels(db, false)), "");
+  runPage(tasteHtml(buildTaste(db, false)), "");
+  runPage(keepsakeHtml(buildKeepsake(db, "maria_1", false, join(root, "media"))), "");
+  runPage(backlogHtml(buildBacklog(db, false, { llm: false, log: () => {} }).items), "");
+
+  // The check itself works: a page that calls a function that does not exist fails.
+  expect(() => runPage(html.replace("route();", "rout();"), "")).toThrow();
   db.close();
 });
