@@ -83,7 +83,7 @@ and creator in the export), 6,928 other links, 3.3k photos, 2k voice notes,
   to tick Saved too.
 
 ## Status (2026-12-03)
-- 0.2.0 and 0.3.0 features built, not yet published (package still says 0.1.0):
+- 0.2.0 and 0.3.0 features built:
   `keepsake`, `taste`, `backlog [--llm]`. Each is its own command and page.
 - Keepsake pulls only the photos it uses out of the original export, so ingest
   now records its input paths (`meta.sources`) and photo messages keep their
@@ -104,8 +104,9 @@ and creator in the export), 6,928 other links, 3.3k photos, 2k voice notes,
   other side's first answer. The old in-conversation median came out as seconds.
 - One test runs every page's script against a stand-in browser (no real
   rendering), so a typo or a missing data field fails `bun test`.
-- Version set to 0.3.0. First npm publish is done by hand; later releases go
-  through a GitHub release and `publish.yml`.
+- Published: 0.3.0 by hand on 2026-12-03, then 0.3.1 through a GitHub release
+  and `publish.yml` (npm trusted publisher, environment `npm`). Every later
+  release is a version bump plus a GitHub release.
 - Look (2026-12-03): Wrapped slides are posters (one huge number, one sentence,
   one plain shape, flat colour fields, split slides for you-vs-them). Nothing on
   a slide under 52px. Pages: paper and ink with one loud colour, Futura headings,
