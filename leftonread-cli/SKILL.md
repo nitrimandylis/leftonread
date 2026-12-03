@@ -17,7 +17,7 @@ description: Drive the lor CLI (npm @nitrimandylis/leftonread), which turns an I
 - `lor reels [--anon] --json`: top 20 reels plus the page path.
 - `lor keepsake --chat <name> [--anon] --json`: chapter counts plus the page path. The user picks moments and prints in the browser; you cannot do that part. Matches any chat title, groups included. Needs the original export still at the path `ingest` was given, for photos.
 - `lor taste [--anon] --json`: per-person top creators and per-friend overlap and introductions.
-- `lor backlog [--llm] [--anon] --json`: sorted items, counts and how many captions stayed unplaced. Without `--llm` it never touches the network except `yt-dlp` for saved posts. `--llm` sends public captions to the Claude API, costs money and needs `ANTHROPIC_API_KEY`: ask the user before adding it.
+- `lor backlog [--llm] [--anon] --json`: sorted items, counts and how many captions stayed unplaced. Without `--llm` it never touches the network except `yt-dlp` for saved posts. `--llm` sends public captions to Claude by running `claude -p` (Claude Code, logged in) about once per 100 captions, ~10 s each, so a big export takes minutes and uses the user's Claude quota: ask the user before adding it.
 - Every command takes `--db <path>`.
 
 ## Things that will bite you

@@ -34,7 +34,7 @@ on every command, man page, agent skill).
   introduced whom to a creator first.
 - **Backlog:** shared reels and saved posts sorted into recipes, places,
   experiences, etc. Rules first (emoji and EN/GR keywords), then an LLM on what
-  rules cannot place, only if the user brings an API key. Results cached.
+  rules cannot place, only when asked (`--llm`, through the user's `claude -p`). Results cached.
   Saved posts have no caption in the export, so captions are fetched with
   `yt-dlp` (throttled, cached; missing `yt-dlp` fails with one sentence).
 - Ceiling: one HTML file holds ~100k reels; past that, paginate or serve.
@@ -90,8 +90,9 @@ and creator in the export), 6,928 other links, 3.3k photos, 2k voice notes,
   export path in `messages.link`. Databases from 0.1.0 need a fresh ingest.
 - Backlog rules on the author's export place ~160 of 8.4k reels with decent
   precision (strong keywords count double, hashtags ignored, meme markers veto).
-  `--llm` labels the rest with claude-opus-5-5, 100 captions a call, cached in
-  `categories`; raw `fetch`, no SDK, to keep zero runtime deps.
+  `--llm` labels the rest by shelling out to `claude -p` (opus, low effort, no
+  tools, one-line system prompt, JSON schema), 100 captions a call, ~11 s each,
+  cached in `categories`. No API key, no SDK, zero runtime deps.
 - Taste overlap = share of a friend's creators you also send. Introductions only
   count if the person later sent that creator themselves.
 - Wrapped slides redesigned: each slide is a piece of the thread (them left, you

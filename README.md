@@ -25,7 +25,7 @@
 
 Instagram lets you download everything you ever sent, as a zip of JSON files nobody opens. `lor` reads that zip into a local SQLite database and writes HTML pages: a Wrapped for each chat, with story slides you can save as PNGs; a best-of archive of every reel that went back and forth in your DMs, ranked by how it landed; a keepsake booklet of one chat; a taste map of the creators you and each friend send; and a backlog of the reels and saved posts worth acting on.
 
-Nothing leaves your machine. The export is parsed locally, the pages are single files with the data inlined, and the only network request is Instagram's own embed script when you scroll the reels page. Two opt-ins reach further: `backlog` reads saved-post captions with `yt-dlp`, and `backlog --llm` sends public reel captions (never your messages) to Claude. It also fixes Meta's encoding on the way in, so "γεια" stops arriving as "Î³ÎµÎ¹Î±".
+Nothing leaves your machine. The export is parsed locally, the pages are single files with the data inlined, and the only network request is Instagram's own embed script when you scroll the reels page. Two opt-ins reach further: `backlog` reads saved-post captions with `yt-dlp`, and `backlog --llm` sends public reel captions (never your messages) to Claude through your own `claude -p` login. It also fixes Meta's encoding on the way in, so "γεια" stops arriving as "Î³ÎµÎ¹Î±".
 
 Most of what you sent turns out to be memes, which the ranking treats as the primary source it is.
 
@@ -51,7 +51,7 @@ Read 3 files: 15,715 new messages.
 | 09 | **search** | one box over caption, creator, chat, person and month (`2026-03`), embeds load as you scroll |
 | 10 | **keepsake** | one chat's firsts (first message, reel, photo, voice note, call, "miss you"), the 12 moments that got the most reactions and laughs, where each inside joke started, and a photo a month. Keep or drop each, reorder chapters, caption them, then print to an A5 PDF |
 | 11 | **taste map** | each person's top creators, how many of a friend's creators you send too, and who got whom into a creator (they sent it to you before you ever sent it, and you went on to send it) |
-| 12 | **backlog** | reels and saved posts sorted into to cook, to go, to do, to buy, to train, to learn. Keyword rules in English and Greek first, memes skipped; `--llm` lets Claude sort the rest, cached so it runs once |
+| 12 | **backlog** | reels and saved posts sorted into to cook, to go, to do, to buy, to train, to learn. Keyword rules in English and Greek first, memes skipped; `--llm` lets Claude sort the rest through `claude -p`, 100 captions a call, cached so it runs once |
 
 Each Wrapped slide is a 1080×1920 canvas with a Save PNG button, drawn as a piece of the thread: their side on the left, yours on the right, bubble width carrying the number. The colour comes from the hour the chat peaks, so a 2am friendship is near black and an afternoon one is yellow. `--anon` swaps every other name for "them" before you post one.
 
@@ -67,7 +67,7 @@ lor wrapped --chat maria
 lor reels
 lor keepsake --chat maria
 lor taste
-lor backlog            # add --llm with ANTHROPIC_API_KEY set to sort what the rules miss
+lor backlog            # add --llm to let Claude Code (claude -p) sort what the rules miss
 man lor
 ```
 

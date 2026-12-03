@@ -1,7 +1,8 @@
 // Backlog: shared reels and saved posts sorted into things to cook, visit, do, buy, train and learn.
-// Rules first. With --llm, Claude labels what the rules could not place. Results are cached.
+// Rules first. With --llm, Claude (through `claude -p`) labels what the rules could not place. Results are cached.
 import type { DatabaseSync } from "node:sqlite";
 import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { buildReels } from "./reels.ts";
 import { EMBED_SCRIPT, page } from "./page.ts";
 
@@ -106,72 +107,61 @@ function fetchSavedCaptions(db: DatabaseSync, log: (line: string) => void): void
 
 type Unplaced = { code: string; caption: string; creator: string };
 
-// One Claude call labels up to 100 captions. Only public captions and creator handles
-// are sent, never anything from your DMs.
-async function labelWithClaude(items: Unplaced[], apiKey: string): Promise<Map<string, Category | "none">> {
-  const lines = items.map((item, i) => `${i}\t@${item.creator}\t${item.caption.replace(/\s+/g, " ").slice(0, 400)}`).join("\n");
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "anthropic-beta": "server-side-fallback-2026-07-01",
-    },
-    body: JSON.stringify({
-      model: "claude-opus-5-5",
-      max_tokens: 16000,
-      fallbacks: "default",
-      output_config: {
-        effort: "low",
-        format: {
-          type: "json_schema",
-          schema: {
-            type: "object",
-            properties: {
-              labels: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: { i: { type: "integer" }, category: { type: "string", enum: [...CATEGORIES, "none"] } },
-                  required: ["i", "category"],
-                  additionalProperties: false,
-                },
-              },
-            },
-            required: ["labels"],
-            additionalProperties: false,
-          },
-        },
+const LABEL_SCHEMA = {
+  type: "object",
+  properties: {
+    labels: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { i: { type: "integer" }, category: { type: "string", enum: [...CATEGORIES, "none"] } },
+        required: ["i", "category"],
+        additionalProperties: false,
       },
-      messages: [
-        {
-          role: "user",
-          content:
-            "Each line is an Instagram post: index, creator, caption. Label each one with what someone saving it would want to do later:\n" +
-            "recipe (cook it), place (go to a specific venue or city spot), experience (an event, trip or activity), product (buy it), workout (train with it), tip (learn a skill or trick).\n" +
-            "Use none for memes, jokes, news, music and anything else. Most posts are none.\n\n" +
-            lines,
-        },
-      ],
-    }),
-  });
-  if (!response.ok) throw new Error(`Claude API ${response.status}: ${(await response.text()).slice(0, 300)}`);
-  const message = (await response.json()) as { stop_reason: string; content: { type: string; text?: string }[] };
+    },
+  },
+  required: ["labels"],
+  additionalProperties: false,
+};
+
+// One `claude -p` call labels up to 100 captions, on the user's own Claude Code login.
+// Only public captions and creator handles are sent, never anything from your DMs.
+// No tools, no MCP, no settings, a one-line system prompt, run from the temp folder
+// so no project CLAUDE.md rides along: the call costs about a fifth of a default one.
+export function labelWithClaude(items: Unplaced[]): Map<string, Category | "none"> {
+  const lines = items.map((item, i) => `${i}\t@${item.creator}\t${item.caption.replace(/\s+/g, " ").slice(0, 400)}`).join("\n");
+  const prompt =
+    "Each line is an Instagram post: index, creator, caption. Label each one with what someone saving it would want to do later:\n" +
+    "recipe (cook it), place (go to a specific venue or city spot), experience (an event, trip or activity), product (buy it), workout (train with it), tip (learn a skill or trick).\n" +
+    "Use none for memes, jokes, news, music and anything else. Most posts are none.\n\n" +
+    lines;
+  const args = [
+    "-p", "--model", "opus", "--effort", "low",
+    "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+    "--system-prompt", "You sort Instagram posts into categories.",
+    "--output-format", "json", "--json-schema", JSON.stringify(LABEL_SCHEMA),
+  ];
+  const result = spawnSync("claude", args, { input: prompt, encoding: "utf8", cwd: tmpdir(), timeout: 5 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 });
+  if (result.error) throw new Error("--llm needs Claude Code installed and logged in: https://code.claude.com");
+  let reply;
+  try {
+    reply = JSON.parse(result.stdout);
+  } catch {
+    throw new Error(`claude -p failed: ${(result.stderr || result.stdout).trim().slice(0, 300)}`);
+  }
+  if (reply.is_error) throw new Error(`claude -p failed: ${String(reply.result ?? reply.subtype).slice(0, 300)}`);
   const labels = new Map<string, Category | "none">();
-  if (message.stop_reason !== "end_turn") return labels; // refusal or cut off: these stay unplaced
-  const text = message.content.find((block) => block.type === "text")?.text ?? "{}";
-  for (const { i, category } of JSON.parse(text).labels as { i: number; category: Category | "none" }[]) {
+  for (const { i, category } of (reply.structured_output?.labels ?? []) as { i: number; category: Category | "none" }[]) {
     if (items[i]) labels.set(items[i].code, category);
   }
   return labels;
 }
 
-export async function buildBacklog(
+export function buildBacklog(
   db: DatabaseSync,
   anon: boolean,
-  options: { llm: boolean; apiKey?: string; log: (line: string) => void },
-): Promise<{ items: Item[]; unplaced: number; llmLabelled: number }> {
+  options: { llm: boolean; log: (line: string) => void },
+): { items: Item[]; unplaced: number; llmLabelled: number } {
   fetchSavedCaptions(db, options.log);
 
   const candidates: Omit<Item, "category" | "by">[] = [];
@@ -203,12 +193,11 @@ export async function buildBacklog(
 
   let llmLabelled = 0;
   if (options.llm && unplaced.length > 0) {
-    if (!options.apiKey) throw new Error("--llm needs ANTHROPIC_API_KEY set in your environment.");
     const save = db.prepare("INSERT OR REPLACE INTO categories (code, category) VALUES (?, ?)");
     const byCode = new Map(candidates.map((c) => [c.code, c]));
     for (let start = 0; start < unplaced.length; start += 100) {
       options.log(`asking Claude about ${Math.min(start + 100, unplaced.length)}/${unplaced.length}`);
-      const labels = await labelWithClaude(unplaced.slice(start, start + 100), options.apiKey);
+      const labels = labelWithClaude(unplaced.slice(start, start + 100));
       for (const [code, category] of labels) {
         save.run(code, category);
         llmLabelled++;

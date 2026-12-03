@@ -30,8 +30,8 @@ Options:
   --out <path>    where wrapped/reels write their HTML (default ~/.config/leftonread/)
   --no-open       write the HTML but do not open the browser
   --anon          replace names with "them" in pages and output
-  --llm           backlog: let Claude sort what the rules cannot (sends public
-                  captions only; needs ANTHROPIC_API_KEY)
+  --llm           backlog: let Claude sort what the rules cannot, through
+                  claude -p (sends public captions only)
   --json          print one JSON value instead of the summary
   -h, --help      show this help
   -v, --version   show the version
@@ -100,7 +100,7 @@ function writePage(path: string, html: string, json: boolean, noOpen: boolean): 
   if (!noOpen) openInBrowser(path);
 }
 
-export async function main(argv: string[]): Promise<void> {
+export function main(argv: string[]): void {
   let parsed;
   try {
     parsed = parseArgs({ args: argv, options: FLAGS, allowPositionals: true, strict: true });
@@ -229,9 +229,8 @@ export async function main(argv: string[]): Promise<void> {
     }
 
     if (command === "backlog") {
-      const backlog = await buildBacklog(db, values.anon === true, {
+      const backlog = buildBacklog(db, values.anon === true, {
         llm: values.llm === true,
-        apiKey: process.env.ANTHROPIC_API_KEY,
         log: (line) => process.stderr.write(`\r${line}   `),
       });
       process.stderr.write("\r");
@@ -264,4 +263,4 @@ function isEntry(): boolean {
   }
 }
 
-if (isEntry()) await main(process.argv.slice(2));
+if (isEntry()) main(process.argv.slice(2));
