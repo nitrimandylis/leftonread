@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // lor: turns an Instagram data export into pages you actually open.
 import { parseArgs } from "node:util";
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,9 +87,14 @@ const ALLOWED: Record<string, string[]> = {
   backlog: ["out", "no-open", "anon", "llm"],
 };
 
+function save(path: string, html: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, html);
+}
+
 // Writes a page, prints its path unless --json, and opens it unless told not to.
 function writePage(path: string, html: string, json: boolean, noOpen: boolean): void {
-  writeFileSync(path, html);
+  save(path, html);
   if (json) return;
   console.log(path);
   if (!noOpen) openInBrowser(path);
@@ -160,7 +165,7 @@ export async function main(argv: string[]): Promise<void> {
         initial = chats.find((c) => c.id === match.id) ?? null;
       }
       const path = resolve(values.out ?? join(DATA_DIR, "wrapped.html"));
-      writeFileSync(path, wrappedHtml({ overview, chats, initial: initial ? initial.id : null }));
+      save(path, wrappedHtml({ overview, chats, initial: initial ? initial.id : null }));
       if (json) {
         console.log(JSON.stringify(initial ? { path, chat: initial } : { path, overview, chats }));
       } else {
@@ -177,7 +182,7 @@ export async function main(argv: string[]): Promise<void> {
     if (command === "reels") {
       const reels = buildReels(db, values.anon === true);
       const path = resolve(values.out ?? join(DATA_DIR, "reels.html"));
-      writeFileSync(path, reelsHtml(reels));
+      save(path, reelsHtml(reels));
       if (json) {
         console.log(JSON.stringify({ path, total: reels.length, top: reels.slice(0, 20) }));
       } else {
