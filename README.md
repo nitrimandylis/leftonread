@@ -1,51 +1,105 @@
-# leftonread
+```
+ ██╗     ███████╗███████╗████████╗ ██████╗ ███╗   ██╗██████╗ ███████╗ █████╗ ██████╗
+ ██║     ██╔════╝██╔════╝╚══██╔══╝██╔═══██╗████╗  ██║██╔══██╗██╔════╝██╔══██╗██╔══██╗
+ ██║     █████╗  █████╗     ██║   ██║   ██║██╔██╗ ██║██████╔╝█████╗  ███████║██║  ██║
+ ██║     ██╔══╝  ██╔══╝     ██║   ██║   ██║██║╚██╗██║██╔══██╗██╔══╝  ██╔══██║██║  ██║
+ ███████╗███████╗██║        ██║   ╚██████╔╝██║ ╚████║██║  ██║███████╗██║  ██║██████╔╝
+ ╚══════╝╚══════╝╚═╝        ╚═╝    ╚═════╝ ╚═╝  ╚═══╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═════╝
+```
 
-Your Instagram data export, turned into pages you actually open: a Wrapped for
-every chat and a ranked, searchable archive of every reel you traded in DMs.
-Everything runs locally. Your messages never leave your machine.
+<div align="center">
 
-## Run it
+### `YOUR INSTAGRAM EXPORT // TURNED INTO PAGES YOU ACTUALLY OPEN`
+
+*a per-chat Wrapped and a ranked archive of every reel you traded, built from the JSON Meta hands you*
+
+![node](https://img.shields.io/badge/node-24%2B-d6452b?style=flat-square&labelColor=111111) ![npm](https://img.shields.io/badge/npm-%40nitrimandylis%2Fleftonread-d6452b?style=flat-square&labelColor=111111) ![license](https://img.shields.io/badge/license-MIT-e8b93a?style=flat-square&labelColor=111111) ![runtime_deps](https://img.shields.io/badge/runtime_deps-0-e8b93a?style=flat-square&labelColor=111111) ![uploads](https://img.shields.io/badge/uploads-0_%28your_DMs_stay_home%29-111111?style=flat-square&labelColor=111111)
+
+![leftonread](.github/assets/leftonread.png)
+
+</div>
+
+---
+
+## 💬 What is this
+
+Instagram lets you download everything you ever sent, as a zip of JSON files nobody opens. `lor` reads that zip into a local SQLite database and writes two HTML pages: a Wrapped for each chat, with story slides you can save as PNGs, and a best-of archive of every reel that went back and forth in your DMs, ranked by how it landed.
+
+Nothing leaves your machine. The export is parsed locally, the pages are single files with the data inlined, and the only network request is Instagram's own embed script when you scroll the reels page. It also fixes Meta's encoding on the way in, so "γεια" stops arriving as "Î³ÎµÎ¹Î±".
+
+Most of what you sent turns out to be memes, which the ranking treats as the primary source it is.
+
+```console
+nick@leftonread:~$ lor ingest instagram-*.zip
+Read 3 files: 15,715 new messages.
+3 chats, 15,715 messages, 1,355 reels. Owner: Alex Rivera.
+[i] numbers from the synthetic fixture in tapes/. yours will be worse.
+```
+
+## 📊 The pages
+
+| | page | what it actually shows |
+|---|---|---|
+| 01 | **who texts first** | share of conversations each of you opens. a conversation starts after 6 hours of silence |
+| 02 | **reply time** | median minutes each of you takes to answer, replies within 12 hours only (no counting "seen at 3am, replied at noon") |
+| 03 | **peak hour** | the hour of the day the chat is busiest, with a 24-bar histogram in your local time |
+| 04 | **longest streak** | most consecutive days with at least one message, with the dates |
+| 05 | **words only you two use** | words said 5+ times in this chat that show up almost nowhere else in your export |
+| 06 | **reel balance** | reels you sent vs reels they sent (the ratio is rarely flattering) |
+| 07 | **reactions** | how many each of you gave and the emoji you lean on |
+| 08 | **best reels** | every shared reel scored: 😂🤣💀😭 reactions count 3, ❤️😍🔥 count 2, a laugh reply within 30 min counts 2, each extra chat it was forwarded to counts 1.5 |
+| 09 | **search** | one box over caption, creator, chat, person and month (`2026-03`), embeds load as you scroll |
+
+Each Wrapped slide is a 1080×1920 canvas with a Save PNG button. `--anon` swaps every other name for "them" before you post one.
+
+## 🚀 Run it
+
+Needs Node 24+ and `unzip`. Get the export from Instagram: Accounts Center > Your information and permissions > Download your information, tick Messages, format **JSON**. Big exports arrive as several zips; pass them all at once.
 
 ```bash
-npx @nitrimandylis/leftonread ingest ~/Downloads/instagram-*.zip
-npm i -g @nitrimandylis/leftonread     # or: bun add -g @nitrimandylis/leftonread
-lor wrapped
+npx @nitrimandylis/leftonread ingest ~/Downloads/instagram-*.zip   # run once, nothing installed
+npm i -g @nitrimandylis/leftonread                                 # or: bun add -g @nitrimandylis/leftonread
+lor chats
+lor wrapped --chat maria
 lor reels
 man lor
 ```
 
-Needs Node 24+ and `unzip`. Get the export from Instagram: Accounts Center >
-Your information and permissions > Download your information, tick Messages,
-format **JSON**. Big exports come as several zips; pass them all to one `ingest`.
+Pages land in `~/.config/leftonread/` and open in your browser. Every command takes `--json` and prints one JSON value instead, for scripts and agents. Rerunning `ingest` on a newer export only adds what is new.
 
-| Command | What you get |
-| --- | --- |
-| `lor ingest <zip\|folder>...` | Reads the export into `~/.config/leftonread/data.db`. Safe to rerun. |
-| `lor chats` | Every chat and its message count. |
-| `lor wrapped [--chat name]` | Per-chat Wrapped: who texts first, reply time each way, peak hour, longest streak, words only you two use, reel balance, reactions. 9:16 slides with Save PNG. |
-| `lor reels` | Every shared reel ranked by reactions, laugh replies within 30 min, and how many chats it was forwarded to. Search by caption, creator, chat, person or month. |
+### Agent skill
 
-`--anon` swaps names for "them" before you post a slide. Every command takes
-`--json` and prints one JSON value instead of the summary.
+`leftonread-cli/SKILL.md` tells a coding agent how to drive `lor`. Every command runs unattended with `--json`; the skill covers the order (ingest first), how `--chat` matches (first names, one-to-one chats), how the owner is detected, and what is not built yet. Copy the folder into your agent's skills directory.
 
-## Agent skill
-
-`leftonread-cli/SKILL.md` tells a coding agent how to drive `lor`: every
-command runs unattended with `--json`, the traps (ingest first, `--chat` matches
-first names, owner detection), and what it cannot do yet. Copy the folder into
-your agent's skills directory.
-
-## Under the hood
+## 🔩 Under the hood
 
 ```mermaid
 flowchart LR
-  zip[export zips] -- unzip, only message_N.json --> ingest
-  ingest -- fix Meta's mojibake, dedupe --> db[(node:sqlite)]
-  db --> wrapped[wrapped.html]
-  db --> reels[reels.html]
+    zip[export zips] -- unzip, only message_N.json --> ingest
+    ingest -- fix mojibake, dedupe --> db[(node:sqlite)]
+    db --> wrapped[wrapped.html]
+    db --> reels[reels.html]
 ```
 
-Zero runtime dependencies. Each page is one HTML file with the data inlined.
-The reels page loads Instagram's embed script to play each reel as you scroll.
+| file | job |
+|---|---|
+| `leftonread.ts` | the CLI: strict flag parsing, dispatch, opens the browser |
+| `ingest.ts` | unzips only the message files, fixes Meta's latin-1 mojibake, classifies messages, dedupes into SQLite, works out whose export it is |
+| `wrapped.ts` | per-chat stats and the slide page, drawn on `<canvas>` so Save PNG is one `toBlob` |
+| `reels.ts` | groups shares by reel, credits laugh replies, scores, writes the searchable page |
+| `page.ts` | the HTML shell and the inlined JSON (with `<` escaped, because captions contain everything) |
+| `tapes/` | the synthetic export and the script that renders the hero image above |
 
-MIT
+**Stack:** TypeScript · Node 24 (`node:sqlite`) · Bun for build and tests · zero runtime dependencies
+
+---
+
+<div align="center">
+
+**[Nick Trimandylis](https://github.com/nitrimandylis)**
+
+`SEEN 9,946 REELS. REPLIED TO FEWER`
+
+MIT licensed.
+
+</div>
