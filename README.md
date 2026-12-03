@@ -17,6 +17,8 @@
 
 ![leftonread](.github/assets/leftonread.png)
 
+**[▶ watch the 22-second demo](.github/assets/demo.mp4)**
+
 </div>
 
 ---

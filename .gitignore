@@ -7,3 +7,4 @@ tapes/fixtures/
 .playwright-cli/
 .env*
 .DS_Store
+brag-output/
