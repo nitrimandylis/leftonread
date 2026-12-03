@@ -117,8 +117,7 @@ const CSS = `
 .friend h3, .person h3 { margin: 0 0 4px; font-size: 20px; }
 .meter { height: 6px; background: var(--line); border-radius: 3px; margin: 8px 0 12px; }
 .meter div { height: 100%; background: var(--accent); border-radius: 3px; }
-.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
-.tags span { font-size: 13px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; overflow-wrap: anywhere; }
+.tags { margin: 2px 0 14px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 h2 { margin: 40px 0 0; letter-spacing: -0.01em; }
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
 .person ol { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
@@ -126,18 +125,14 @@ h2 { margin: 40px 0 0; letter-spacing: -0.01em; }
 
 const SCRIPT = String.raw`
 const root = document.getElementById("root");
-const tags = (list) => {
-  const box = el("div", "tags");
-  for (const t of list) box.append(el("span", "", "@" + t));
-  return box;
-};
+const tags = (list) => el("p", "tags muted", list.map((t) => "@" + t).join(", "));
 
-root.append(el("h2", "", "You and each friend"));
-root.append(el("p", "muted", "Overlap: how many of the creators they send you, you send too. Got you into: they sent it to you before you ever sent it to anyone."));
+root.append(el("h2", "", "Friends, by creators in common"));
+root.append(el("p", "muted", "Got you into: they sent you a creator before you had ever sent it to anyone, and then you started sending it too."));
 const friends = el("section", "friends");
 for (const f of DATA.friends) {
   const card = el("article", "friend");
-  card.append(el("h3", "", f.name), el("span", "muted", Math.round(100 * f.overlap) + "% overlap, " + f.shared.length + " creators in common"));
+  card.append(el("h3", "", f.name), el("span", "muted", "you also send " + Math.round(100 * f.overlap) + "% of the creators " + f.name + " sends you"));
   const meter = el("div", "meter");
   const fill = el("div");
   fill.style.width = Math.max(1, 100 * f.overlap) + "%";
@@ -150,7 +145,7 @@ for (const f of DATA.friends) {
 }
 root.append(friends);
 
-root.append(el("h2", "", "Who sends whom"));
+root.append(el("h2", "", "Everyone's most sent creators"));
 const people = el("section", "people");
 for (const p of DATA.people) {
   const card = el("article", "person");
@@ -164,5 +159,5 @@ root.append(people);
 `;
 
 export function tasteHtml(taste: Taste): string {
-  return page("Taste map", CSS, taste, SCRIPT, `<main id="root"><h1>Taste map</h1><p class="muted">The creators behind the reels you trade.</p></main>`);
+  return page("Taste map", CSS, taste, SCRIPT, `<main id="root"><h1>Taste map</h1></main>`);
 }

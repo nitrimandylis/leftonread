@@ -90,8 +90,10 @@ export function findMoments(messages: Row[], who: (sender: string) => string, jo
 
   // One photo per month: the one with the most reactions, the earliest on a tie.
   const bestPerMonth = new Map<string, number>();
+  const firstPhoto = messages.findIndex((m) => m.kind === "photo");
   messages.forEach((m, i) => {
-    if (m.kind !== "photo" || !m.link) return;
+    // The first photo already has its own page in Firsts.
+    if (m.kind !== "photo" || !m.link || i === firstPhoto) return;
     const d = new Date(m.ts);
     const month = `${d.getFullYear()}-${d.getMonth()}`;
     const best = bestPerMonth.get(month);

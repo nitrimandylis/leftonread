@@ -270,6 +270,6 @@ else grid.append(el("p", "muted", "Nothing to sort yet."));
 `;
 
 export function backlogHtml(items: Item[]): string {
-  const body = `<main id="root"><h1>Backlog</h1><p class="muted">Reels and saved posts worth doing something about.</p><nav id="tabs" class="tabs"></nav><section id="grid" class="grid"></section></main>`;
+  const body = `<main id="root"><h1>Backlog</h1><p class="muted">Shared reels and saved posts, sorted by the words in their captions.</p><nav id="tabs" class="tabs"></nav><section id="grid" class="grid"></section></main>`;
   return page("Backlog", CSS, { items, labels: LABELS }, SCRIPT, body);
 }

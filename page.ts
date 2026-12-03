@@ -50,9 +50,9 @@ export function page(title: string, css: string, data: unknown, script: string, 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <style>
-:root { --bg: #f4f1ea; --ink: #1b1a17; --muted: #6f6a60; --line: #d9d3c6; --card: #fffdf8; --accent: #d6452b; }
+:root { --bg: #f2f2f7; --ink: #111114; --muted: #6c6c73; --line: #d8d8de; --card: #ffffff; --accent: #ff5a36; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #141311; --ink: #efeae0; --muted: #9a948a; --line: #2e2c28; --card: #1c1b18; --accent: #ff6a4d; }
+  :root { --bg: #000000; --ink: #f2f2f7; --muted: #8e8e93; --line: #2c2c2e; --card: #1c1c1e; --accent: #ff6a4d; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
